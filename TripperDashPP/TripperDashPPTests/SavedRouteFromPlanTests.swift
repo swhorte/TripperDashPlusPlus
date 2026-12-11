@@ -361,3 +361,40 @@ struct RecordedGPXImportIntegrationTests {
         #expect(restored.points.count == 2)
     }
 }
+
+
+@MainActor
+struct RecordedGPXSegmentRecoveryTests {
+    @Test func separatesSegmentsWithoutInsertingConnector() throws {
+        let route = SavedRoute(name: "Recorded", kind: .track,
+                               points: [
+                                   .init(latitude: 0, longitude: 0),
+                                   .init(latitude: 0, longitude: 0.01),
+                                   .init(latitude: 1, longitude: 1),
+                                   .init(latitude: 1, longitude: 1.01)
+                               ], totalDistanceMeters: 2200,
+                               trackSegmentStarts: [0, 2])
+        let segments = try #require(route.recordedTrackSegments)
+        #expect(segments.map(\.count) == [2, 2])
+        #expect(segments[1][0].latitude == 1)
+    }
+
+    @Test func malformedBoundariesFailClosed() {
+        let route = SavedRoute(name: "Corrupt", kind: .track,
+                               points: [.init(latitude: 0, longitude: 0),
+                                        .init(latitude: 1, longitude: 1)],
+                               totalDistanceMeters: 0,
+                               trackSegmentStarts: [0, 0])
+        #expect(route.recordedTrackSegments == nil)
+    }
+
+    @Test func legacyTrackIsSingleSegment() throws {
+        let route = SavedRoute(name: "Legacy", kind: .track,
+                               points: [.init(latitude: 0, longitude: 0),
+                                        .init(latitude: 0, longitude: 0.01)],
+                               totalDistanceMeters: 1112)
+        let segments = try #require(route.recordedTrackSegments)
+        #expect(segments.count == 1)
+        #expect(segments[0].count == 2)
+    }
+}
