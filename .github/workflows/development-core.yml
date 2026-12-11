@@ -6,6 +6,9 @@ on:
     paths:
       - 'DevelopmentCore/**'
       - '.github/workflows/development-core.yml'
+concurrency:
+  group: development-core-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: macos-15
