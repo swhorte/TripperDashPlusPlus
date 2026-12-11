@@ -250,10 +250,10 @@ extension SavedRoute {
         guard let starts = trackSegmentStarts else { return [points] }
         guard !starts.isEmpty, starts[0] == 0,
               starts.allSatisfy({ $0 >= 0 && $0 < points.count }),
-              zip(starts, starts.dropFirst()).allSatisfy({ $0 < $1 }) else {
+              zip(starts, starts.dropFirst()).allSatisfy({ pair in pair.0 < pair.1 }) else {
             return nil
         }
         let ends = Array(starts.dropFirst()) + [points.count]
-        return zip(starts, ends).map { Array(points[$0..<$1]) }
+        return zip(starts, ends).map { pair in Array(points[pair.0..<pair.1]) }
     }
 }
