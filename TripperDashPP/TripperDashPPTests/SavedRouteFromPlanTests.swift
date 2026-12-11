@@ -317,3 +317,47 @@ struct EditRouteMidRideTests {
         #expect(LiveActivityController.shouldPush(old: old, new: renamed, imperial: false))
     }
 }
+
+
+@MainActor
+struct RecordedGPXImportIntegrationTests {
+    @Test func segmentBoundariesSurviveImportAndPersistence() throws {
+        let xml = """
+        <gpx version="1.1"><trk><name>Disconnected recording</name>
+          <trkseg>
+            <trkpt lat="0" lon="0"/>
+            <trkpt lat="0" lon="0.01"/>
+          </trkseg>
+          <trkseg>
+            <trkpt lat="1" lon="1"/>
+            <trkpt lat="1" lon="1.01"/>
+          </trkseg>
+        </trk></gpx>
+        """
+        let route = try GPXImporter.importRoute(from: Data(xml.utf8), filename: "gaps.gpx")
+        #expect(route.kind == .track)
+        #expect(route.points.count == 4)
+        #expect(route.trackSegmentStarts == [0, 2])
+        // Each recorded 0.01° leg is ~1.1 km. There must NOT be a
+        // 157 km phantom connector between the two recordings.
+        #expect(route.totalDistanceMeters > 2_000)
+        #expect(route.totalDistanceMeters < 2_500)
+        let encoded = try JSONEncoder().encode(route)
+        let decoded = try JSONDecoder().decode(SavedRoute.self, from: encoded)
+        #expect(decoded.trackSegmentStarts == [0, 2])
+    }
+
+    @Test func legacySavedRouteWithoutSegmentMetadataStillDecodes() throws {
+        let route = SavedRoute(name: "Old GPX", kind: .track,
+                               points: [.init(latitude: 0, longitude: 0),
+                                        .init(latitude: 0, longitude: 0.01)],
+                               totalDistanceMeters: 1112)
+        let encoded = try JSONEncoder().encode(route)
+        var json = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        json.removeValue(forKey: "trackSegmentStarts")
+        let old = try JSONSerialization.data(withJSONObject: json)
+        let restored = try JSONDecoder().decode(SavedRoute.self, from: old)
+        #expect(restored.trackSegmentStarts == nil)
+        #expect(restored.points.count == 2)
+    }
+}
