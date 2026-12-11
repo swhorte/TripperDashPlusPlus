@@ -33,3 +33,28 @@ final class OfflineCoverageTests: XCTestCase {
         XCTAssertFalse(report.hasCompletePointCoverage)
     }
 }
+
+
+extension OfflineCoverageTests {
+    func testMalformedManifestBoundsCannotCrashCoverage() {
+        let bad = OfflineRegion(id: "bad", filename: "bad.pmtiles",
+                                minLatitude: 40, minLongitude: 20,
+                                maxLatitude: 30, maxLongitude: 10)
+        XCTAssertFalse(bad.hasValidBounds)
+        XCTAssertFalse(bad.contains(.init(latitude: 35, longitude: 15)))
+        let source = ImportedGPXTrack(name: nil, segments: [[
+            .init(latitude: 35, longitude: 15)
+        ]])
+        let report = OfflineCoverageAnalyzer.analyze(source, regions: [bad])
+        XCTAssertEqual(report.coveredPoints, 0)
+        XCTAssertEqual(report.gaps.count, 1)
+    }
+
+    func testNonFiniteRegionBoundsAreRejected() {
+        let bad = OfflineRegion(id: "bad", filename: "bad.pmtiles",
+                                minLatitude: .nan, minLongitude: -60,
+                                maxLatitude: -30, maxLongitude: -50)
+        XCTAssertFalse(bad.hasValidBounds)
+        XCTAssertFalse(bad.contains(.init(latitude: -33, longitude: -55)))
+    }
+}
