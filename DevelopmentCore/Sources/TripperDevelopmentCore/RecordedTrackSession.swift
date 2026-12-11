@@ -10,7 +10,7 @@ public enum SavedTrackNavigationMode: String, Codable, Sendable {
 /// Immutable navigation state returned after each GPS fix. No MapKit requests,
 /// network calls, or automatic reroutes are performed.
 public struct RecordedTrackGuidance: Sendable {
-    public enum Status: Sendable {
+    public enum Status: Equatable, Sendable {
         case onTrack
         case offTrack
         case noPosition
