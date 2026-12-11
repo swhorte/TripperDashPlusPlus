@@ -92,7 +92,7 @@ enum GPXImporter {
         // Sum actual recorded segments only. Never add the straight-line
         // distance across a GPX recording gap.
         let fullDistance: Double
-        if let starts = parsed.trackSegmentStarts {
+        if let starts = parsed.trackSegmentStarts, !starts.isEmpty {
             let boundaries = starts + [parsed.rawPoints.count]
             fullDistance = starts.indices.reduce(0.0) { sum, index in
                 let slice = parsed.rawPoints[boundaries[index]..<boundaries[index + 1]]
@@ -160,7 +160,7 @@ enum GPXImporter {
 
         return ParsedGPX(name: name, kind: kind, rawPoints: pts,
                          trackSegmentStarts: !delegate.routePoints.isEmpty || delegate.trackPoints.isEmpty
-                             ? nil : delegate.trackSegmentStarts)
+                             ? nil : (delegate.trackSegmentStarts.isEmpty ? nil : delegate.trackSegmentStarts))
     }
 }
 
