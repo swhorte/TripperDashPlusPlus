@@ -239,3 +239,21 @@ extension RoutePoint {
     /// the editable list is shown. See SavedRouteDetailView / planning UI.
     static let editableListThreshold = 20
 }
+
+
+extension SavedRoute {
+    /// Recover the original recorded GPX segments without joining recording gaps.
+    /// A nil boundary list is a legacy track and is treated as one segment.
+    /// Malformed stored boundaries fail closed rather than inventing geometry.
+    var recordedTrackSegments: [[RoutePoint]]? {
+        guard kind == .track, !points.isEmpty else { return nil }
+        guard let starts = trackSegmentStarts else { return [points] }
+        guard !starts.isEmpty, starts[0] == 0,
+              starts.allSatisfy({ $0 >= 0 && $0 < points.count }),
+              zip(starts, starts.dropFirst()).allSatisfy({ $0 < $1 }) else {
+            return nil
+        }
+        let ends = Array(starts.dropFirst()) + [points.count]
+        return zip(starts, ends).map { Array(points[$0..<$1]) }
+    }
+}
