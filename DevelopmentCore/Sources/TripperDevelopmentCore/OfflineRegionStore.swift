@@ -18,8 +18,19 @@ public struct OfflineRegion: Codable, Equatable, Sendable {
         self.maxLatitude = maxLatitude
         self.maxLongitude = maxLongitude
     }
+    /// Reject malformed or tampered manifest bounds without constructing
+    /// an invalid ClosedRange (which would trap at runtime).
+    public var hasValidBounds: Bool {
+        [minLatitude, minLongitude, maxLatitude, maxLongitude].allSatisfy(\.isFinite)
+            && (-90...90).contains(minLatitude)
+            && (-90...90).contains(maxLatitude)
+            && (-180...180).contains(minLongitude)
+            && (-180...180).contains(maxLongitude)
+            && minLatitude < maxLatitude && minLongitude < maxLongitude
+    }
     public func contains(_ point: TrackCoordinate) -> Bool {
-        point.isValid && (minLatitude...maxLatitude).contains(point.latitude)
+        guard point.isValid, hasValidBounds else { return false }
+        return (minLatitude...maxLatitude).contains(point.latitude)
             && (minLongitude...maxLongitude).contains(point.longitude)
     }
 }
@@ -50,6 +61,13 @@ public actor OfflineRegionStore {
         return try files.filter { $0.pathExtension == "json" }.compactMap { url in
             let region = try JSONDecoder().decode(OfflineRegion.self,
                                                    from: Data(contentsOf: url))
+            // A manifest is untrusted on-disk data. Prevent traversal,
+            // malformed bounds, and references to other archive files.
+            guard region.hasValidBounds,
+                  !region.id.isEmpty,
+                  region.id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }),
+                  region.filename == region.id + ".pmtiles",
+                  url.lastPathComponent == region.id + ".json" else { return nil }
             return fileManager.fileExists(atPath: directory.appendingPathComponent(region.filename).path)
                 ? region : nil
         }.sorted { $0.id < $1.id }
@@ -61,7 +79,8 @@ public actor OfflineRegionStore {
                          north: Double, east: Double)) throws {
         guard !id.isEmpty, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
         else { throw StoreError.invalidIdentifier }
-        guard (-90...90).contains(bounds.south), (-90...90).contains(bounds.north),
+        guard [bounds.south, bounds.west, bounds.north, bounds.east].allSatisfy(\.isFinite),
+              (-90...90).contains(bounds.south), (-90...90).contains(bounds.north),
               (-180...180).contains(bounds.west), (-180...180).contains(bounds.east),
               bounds.south < bounds.north, bounds.west < bounds.east
         else { throw StoreError.invalidBounds }
