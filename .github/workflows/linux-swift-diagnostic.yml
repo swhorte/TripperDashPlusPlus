@@ -1,0 +1,26 @@
+name: Linux Swift Runner Diagnostic
+
+on:
+  push:
+    branches:
+      - diagnostics/linux-swift-runner
+    paths:
+      - '.github/workflows/linux-swift-diagnostic.yml'
+  workflow_dispatch:
+
+jobs:
+  runner-probe:
+    name: Ubuntu runner and Swift package test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Runner information
+        run: |
+          echo "Runner acquired"
+          uname -a
+          swift --version
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Swift package tests
+        working-directory: DevelopmentCore
+        run: swift test
