@@ -135,6 +135,64 @@ actor PreparedOfflineTileStore {
         return (missing, Int64(missing) * 15_000, Int64(missing) * 60_000)
     }
 
+    /// Count already-retained XYZ tiles inside a geographic envelope without
+    /// generating a list of every requested tile. Work scales with retained
+    /// files rather than with potentially millions of missing addresses.
+    func retainedTileCount(
+        namespace: String,
+        bounds: OfflineMapBounds,
+        zoomLevels: Set<Int>
+    ) throws -> Int64 {
+        guard !namespace.isEmpty,
+              namespace.range(of: #"^[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil,
+              zoomLevels.allSatisfy({ (0...22).contains($0) }),
+              bounds.south.isFinite, bounds.north.isFinite,
+              bounds.west.isFinite, bounds.east.isFinite,
+              bounds.south >= -85.0511, bounds.north <= 85.0511,
+              bounds.south <= bounds.north
+        else { return 0 }
+        let folder = baseDirectory.appendingPathComponent(namespace, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: folder.path),
+              let enumerator = FileManager.default.enumerator(
+                at: folder, includingPropertiesForKeys: [.isRegularFileKey],
+                options: [.skipsHiddenFiles]
+              ) else { return 0 }
+
+        func longitude(_ x: Int, zoom: Int) -> Double {
+            Double(x) / Double(1 << zoom) * 360 - 180
+        }
+        func latitude(_ y: Int, zoom: Int) -> Double {
+            let n = Double(1 << zoom)
+            return atan(sinh(.pi * (1 - 2 * Double(y) / n))) * 180 / .pi
+        }
+        var count: Int64 = 0
+        for case let url as URL in enumerator {
+            guard url.pathExtension.lowercased() == "png",
+                  (try url.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true
+            else { continue }
+            let yString = url.deletingPathExtension().lastPathComponent
+            let xString = url.deletingLastPathComponent().lastPathComponent
+            let zString = url.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+            guard let z = Int(zString), zoomLevels.contains(z),
+                  let x = Int(xString), let y = Int(yString) else { continue }
+            let key = PreparedTileKey(namespace: namespace, z: z, x: x, y: y)
+            guard key.isValid else { continue }
+            let tileWest = longitude(x, zoom: z)
+            let tileEast = longitude(x + 1, zoom: z)
+            let tileNorth = latitude(y, zoom: z)
+            let tileSouth = latitude(y + 1, zoom: z)
+            guard tileSouth <= bounds.north && tileNorth >= bounds.south else { continue }
+            let intersectsLongitude: Bool
+            if bounds.west <= bounds.east {
+                intersectsLongitude = tileWest <= bounds.east && tileEast >= bounds.west
+            } else {
+                intersectsLongitude = tileEast >= bounds.west || tileWest <= bounds.east
+            }
+            if intersectsLongitude { count += 1 }
+        }
+        return count
+    }
+
     /// Sum actual retained tile file sizes across all provider namespaces.
     /// Shared tiles are counted once, regardless of how many routes need them.
     /// Does not include future vector packages or unrelated iOS caches.
