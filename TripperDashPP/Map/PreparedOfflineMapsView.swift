@@ -84,7 +84,7 @@ struct PreparedOfflineMapsView: View {
                     if let importMessage { Text(importMessage).font(.footnote) }
                 }
                 Section("Map preparation") {
-                    Text("Automatic map downloading is not available yet. The public OpenStreetMap tile server does not permit bulk offline downloads. A licensed provider or authorized offline package must be configured first.")
+                    Text("Automatic map downloading is not available yet. Public OpenStreetMap tiles must not be bulk-downloaded. Import only compatible tiles from a source whose license expressly allows offline retention.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Text("This screen does not enable Prepared Offline mode or change Standard navigation.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -136,6 +136,7 @@ struct PreparedOfflineMapsView: View {
                 let file = url.appendingPathComponent("\(key.z)/\(key.x)/\(key.y).png")
                 guard let data = try? Data(contentsOf: file),
                       data.count <= 2_000_000,
+                      data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
                       let source = CGImageSourceCreateWithData(data as CFData, nil),
                       let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
                       image.width == 256, image.height == 256
