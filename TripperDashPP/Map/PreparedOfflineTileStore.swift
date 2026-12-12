@@ -40,6 +40,14 @@ struct PreparedTileCoverage: Sendable {
     var isComplete: Bool { required > 0 && missing == 0 }
 }
 
+/// A complete audit of the tiles a route needs. The missing addresses can
+/// drive a future authorized provider downloader or an import-pack UI.
+struct PreparedTileAudit: Sendable {
+    let coverage: PreparedTileCoverage
+    let missingKeys: [PreparedTileKey]
+}
+
+
 enum PreparedTileStoreError: Error {
     case invalidKey
     case emptyData
@@ -100,6 +108,23 @@ actor PreparedOfflineTileStore {
         let unique = Set(required)
         let present = unique.reduce(0) { count, key in count + (contains(key) ? 1 : 0) }
         return PreparedTileCoverage(required: unique.count, present: present)
+    }
+
+    /// Inspect actual retained files and return the exact missing addresses.
+    /// Deduplication and ordering make repeated audits stable for the UI.
+    func audit(for required: [PreparedTileKey]) -> PreparedTileAudit {
+        let unique = Set(required).sorted {
+            if $0.namespace != $1.namespace { return $0.namespace < $1.namespace }
+            if $0.z != $1.z { return $0.z < $1.z }
+            if $0.x != $1.x { return $0.x < $1.x }
+            return $0.y < $1.y
+        }
+        let missing = unique.filter { !contains($0) }
+        return PreparedTileAudit(
+            coverage: PreparedTileCoverage(required: unique.count,
+                                           present: unique.count - missing.count),
+            missingKeys: missing
+        )
     }
 
     /// Explicit user-controlled deletion; never invoked by cache eviction.
