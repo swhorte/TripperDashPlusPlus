@@ -49,6 +49,23 @@ enum PreparedOfflineCorridorPlanner {
                                  zoomLevels: zoomLevels, bufferMeters: bufferMeters)
     }
 
+
+    /// One-call route readiness check for the future preparation screen.
+    /// Uses the exact retained tile addresses that the renderer can read.
+    /// Does not fetch, download, or enable offline mode.
+    static func audit(
+        for route: SavedRoute,
+        namespace: String,
+        zoomLevels: [Int] = [13, 15, 16],
+        bufferMeters: Double = 1_500,
+        store: PreparedOfflineTileStore = .shared
+    ) async throws -> PreparedTileAudit {
+        let required = try requiredTiles(for: route, namespace: namespace,
+                                         zoomLevels: zoomLevels,
+                                         bufferMeters: bufferMeters)
+        return await store.audit(for: required)
+    }
+
     static func requiredTiles(
         segments: [[CLLocationCoordinate2D]],
         namespace: String,
