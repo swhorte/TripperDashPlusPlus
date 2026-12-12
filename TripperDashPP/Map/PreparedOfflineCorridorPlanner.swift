@@ -20,6 +20,35 @@ enum PreparedOfflineCorridorPlanner {
     /// Limits accidental worldwide plans before any network operation.
     static let maximumTiles = 100_000
 
+
+    /// Adapt the application's saved GPX geometry directly, without importing
+    /// DevelopmentCore into the iOS target. Preserve recorded track breaks:
+    /// a gap between two <trkseg> elements must never create a tile corridor.
+    /// This is a local planning operation only; it does not fetch any tiles.
+    static func requiredTiles(
+        for route: SavedRoute,
+        namespace: String,
+        zoomLevels: [Int] = [13, 15, 16],
+        bufferMeters: Double = 1_500
+    ) throws -> [PreparedTileKey] {
+        let coordinates = route.points.map(\.coordinate)
+        let segments: [[CLLocationCoordinate2D]]
+        if let starts = route.trackSegmentStarts, !starts.isEmpty {
+            // Reject inconsistent boundaries rather than silently planning
+            // across a malformed segment break.
+            guard starts.first == 0,
+                  starts.allSatisfy({ $0 >= 0 && $0 < coordinates.count }),
+                  zip(starts, starts.dropFirst()).allSatisfy({ $0 < $1 })
+            else { throw PreparedOfflineCorridorError.invalidInput }
+            let ends = Array(starts.dropFirst()) + [coordinates.count]
+            segments = zip(starts, ends).map { Array(coordinates[$0..<$1]) }
+        } else {
+            segments = [coordinates]
+        }
+        return try requiredTiles(segments: segments, namespace: namespace,
+                                 zoomLevels: zoomLevels, bufferMeters: bufferMeters)
+    }
+
     static func requiredTiles(
         segments: [[CLLocationCoordinate2D]],
         namespace: String,
