@@ -50,6 +50,7 @@ struct SavedRouteDetailView: View {
     @State private var nameCommitted = false
     @State private var editMode: EditMode = .inactive
     @State private var showAddStop = false
+    @State private var showOfflinePreparation = false
     /// GPX export temp-file URL, built on demand when the rider taps
     /// "Export as GPX". Nil until built / after a failed write.
     @State private var exportURL: URL?
@@ -95,6 +96,18 @@ struct SavedRouteDetailView: View {
             }
 
             pointsSection(route)
+
+            Section {
+                Button {
+                    showOfflinePreparation = true
+                } label: {
+                    Label("Prepare Offline Maps", systemImage: "map.circle")
+                        .frame(maxWidth: .infinity)
+                }
+                .disabled(editMode == .active)
+            } footer: {
+                Text("Inspect map coverage for this saved route. Standard navigation is unchanged; offline downloads require an authorized map source.")
+            }
 
             Section {
                 Button {
@@ -155,6 +168,13 @@ struct SavedRouteDetailView: View {
             exportURL = nil
         }
         .onDisappear { commitName() }
+        .sheet(isPresented: $showOfflinePreparation) {
+            // Resolve the current route when opening, so edits made before
+            // preparation are reflected in the coverage calculation.
+            if let current = store.route(id: routeId) {
+                PreparedOfflineMapsView(route: current)
+            }
+        }
         .sheet(isPresented: $showAddStop) {
             DestinationSearchSheet(onPick: { dest in addStop(dest) })
                 .environment(status)
