@@ -128,6 +128,7 @@
 		F00DBABE00000000DEADBEF1 /* RouteTileCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBEF1 /* RouteTileCache.swift */; };
 		F00DBABE00000000DEADBEF2 /* SnapshotterPark.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBEF2 /* SnapshotterPark.swift */; };
 		F00DBABE00000000DEADBEF7 /* TileDiskCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBEF7 /* TileDiskCache.swift */; };
+		F00DBABE00000000DEADBF71 /* PreparedOfflineTileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBF71 /* PreparedOfflineTileStore.swift */; };
 		F00DBABE00000000DEADBEF8 /* WebMercator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBEF8 /* WebMercator.swift */; };
 		F00DBABE00000000DEADBEF9 /* OSMTileFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBEF9 /* OSMTileFetcher.swift */; };
 		F00DBABE00000000DEADBF01 /* MapStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBF01 /* MapStyle.swift */; };
@@ -312,6 +313,7 @@
 		CAFEFEED00000000DEADBEF1 /* RouteTileCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteTileCache.swift; sourceTree = "<group>"; };
 		CAFEFEED00000000DEADBEF2 /* SnapshotterPark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotterPark.swift; sourceTree = "<group>"; };
 		CAFEFEED00000000DEADBEF7 /* TileDiskCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileDiskCache.swift; sourceTree = "<group>"; };
+		CAFEFEED00000000DEADBF71 /* PreparedOfflineTileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreparedOfflineTileStore.swift; sourceTree = "<group>"; };
 		CAFEFEED00000000DEADBEF8 /* WebMercator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebMercator.swift; sourceTree = "<group>"; };
 		CAFEFEED00000000DEADBEF9 /* OSMTileFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OSMTileFetcher.swift; sourceTree = "<group>"; };
 		CAFEFEED00000000DEADBF01 /* MapStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapStyle.swift; sourceTree = "<group>"; };
@@ -511,6 +513,7 @@
 				CAFEFEED00000000DEADBEEF /* MapViewSource.swift */,
 				CAFEFEED00000000DEADBEF1 /* RouteTileCache.swift */,
 				CAFEFEED00000000DEADBEF7 /* TileDiskCache.swift */,
+				CAFEFEED00000000DEADBF71 /* PreparedOfflineTileStore.swift */,
 				CAFEFEED00000000DEADBEF8 /* WebMercator.swift */,
 				CAFEFEED00000000DEADBEF9 /* OSMTileFetcher.swift */,
 				CAFEFEED00000000DEADBEF2 /* SnapshotterPark.swift */,
@@ -915,6 +918,7 @@
 				F00DBABE00000000DEADBEEF /* MapViewSource.swift in Sources */,
 				F00DBABE00000000DEADBEF1 /* RouteTileCache.swift in Sources */,
 				F00DBABE00000000DEADBEF7 /* TileDiskCache.swift in Sources */,
+				F00DBABE00000000DEADBF71 /* PreparedOfflineTileStore.swift in Sources */,
 				F00DBABE00000000DEADBEF8 /* WebMercator.swift in Sources */,
 				F00DBABE00000000DEADBEF9 /* OSMTileFetcher.swift in Sources */,
 				F00DBABE00000000DEADBEF2 /* SnapshotterPark.swift in Sources */,
