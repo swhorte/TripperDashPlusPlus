@@ -4,6 +4,8 @@
 // navigation mode. The caller presents this sheet for a selected SavedRoute.
 //
 import SwiftUI
+import UniformTypeIdentifiers
+import ImageIO
 
 struct PreparedOfflineMapsView: View {
     let route: SavedRoute
@@ -12,6 +14,9 @@ struct PreparedOfflineMapsView: View {
     @State private var audit: PreparedTileAudit?
     @State private var isChecking = false
     @State private var errorMessage: String?
+    @State private var showPackagePicker = false
+    @State private var packageRightsConfirmed = false
+    @State private var importMessage: String?
 
     // The renderer currently consumes the OSM Carto tile namespace.
     // This is a coverage inspection, NOT permission to bulk-download OSM.
@@ -69,6 +74,15 @@ struct PreparedOfflineMapsView: View {
                     }
                     .disabled(isChecking || selectedZooms.isEmpty)
                 }
+                Section("Import authorized map tiles") {
+                    Toggle("I have permission to retain these map tiles offline",
+                           isOn: $packageRightsConfirmed)
+                    Button("Import XYZ tile folder") { showPackagePicker = true }
+                        .disabled(!packageRightsConfirmed || isChecking)
+                    Text("Choose a folder of z/x/y.png tiles matching the current map style. Only tiles needed for this route are imported. The package must be authorized for offline use.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if let importMessage { Text(importMessage).font(.footnote) }
+                }
                 Section("Map preparation") {
                     Text("Automatic map downloading is not available yet. The public OpenStreetMap tile server does not permit bulk offline downloads. A licensed provider or authorized offline package must be configured first.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -77,6 +91,13 @@ struct PreparedOfflineMapsView: View {
                 }
             }
             .navigationTitle("Prepare Offline Maps")
+            .fileImporter(isPresented: $showPackagePicker,
+                          allowedContentTypes: [.folder]) { result in
+                switch result {
+                case .success(let url): Task { await importFolder(url) }
+                case .failure(let error): errorMessage = error.localizedDescription
+                }
+            }
             .onChange(of: bufferMeters) { _, _ in audit = nil }
         }
     }
@@ -95,4 +116,38 @@ struct PreparedOfflineMapsView: View {
             errorMessage = "Unable to calculate coverage for this route: \(error.localizedDescription)"
         }
     }
+
+    @MainActor
+    private func importFolder(_ url: URL) async {
+        guard packageRightsConfirmed else { return }
+        isChecking = true
+        errorMessage = nil
+        importMessage = nil
+        defer { isChecking = false }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let required = try PreparedOfflineCorridorPlanner.requiredTiles(
+                for: route, namespace: namespace,
+                zoomLevels: selectedZooms.sorted(), bufferMeters: bufferMeters)
+            let missing = await PreparedOfflineTileStore.shared.audit(for: required).missingKeys
+            var imported = 0
+            for key in missing {
+                let file = url.appendingPathComponent("\(key.z)/\(key.x)/\(key.y).png")
+                guard let data = try? Data(contentsOf: file),
+                      data.count <= 2_000_000,
+                      let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+                      image.width == 256, image.height == 256
+                else { continue }
+                try await PreparedOfflineTileStore.shared.store(data, for: key)
+                imported += 1
+            }
+            audit = await PreparedOfflineTileStore.shared.audit(for: required)
+            importMessage = "Imported \(imported) route tiles. \(audit?.coverage.missing ?? 0) still missing."
+        } catch {
+            errorMessage = "Tile import failed: \(error.localizedDescription)"
+        }
+    }
+
 }
