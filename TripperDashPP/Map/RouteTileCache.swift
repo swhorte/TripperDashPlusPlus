@@ -1419,7 +1419,22 @@ final class RouteTileCache {
                     let absX = tlx + tx
                     let absY = tly + ty
                     group.addTask {
-                        // Disk cache first — synchronous-ish via actor.
+                        // Prepared maps are opt-in. The default path below is
+                        // unchanged; retained tiles are read only when enabled.
+                        // XYZ x wraps at the antimeridian; invalid y is skipped.
+                        if UserDefaults.standard.bool(forKey: "preparedOfflineMapsEnabled"),
+                           (0...22).contains(z) {
+                            let n = 1 << z
+                            if absY >= 0 && absY < n {
+                                let wrappedX = ((absX % n) + n) % n
+                                let key = PreparedTileKey(namespace: style.tileCacheNamespace,
+                                                          z: z, x: wrappedX, y: absY)
+                                if let retained = await PreparedOfflineTileStore.shared.read(key) {
+                                    return (tx, ty, retained)
+                                }
+                            }
+                        }
+                        // Preserve original opportunistic cache and network fallback.
                         if let cached = await TileDiskCache.shared.read(style: style, z: z, x: absX, y: absY) {
                             return (tx, ty, cached)
                         }

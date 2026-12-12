@@ -1,0 +1,18 @@
+name: Development Core Swift Tests
+on:
+  push:
+    branches: [feature/offline-gpx-navigation]
+  pull_request:
+    paths:
+      - 'DevelopmentCore/**'
+      - '.github/workflows/development-core.yml'
+concurrency:
+  group: development-core-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift package tests
+        run: cd DevelopmentCore && swift test

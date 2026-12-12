@@ -77,6 +77,10 @@ struct SavedRoute: Codable, Identifiable, Hashable, Sendable {
     /// planner save or an edited waypoint route stores the routed road
     /// distance instead when it is known (`fromPlan`, `setRoadDistance`).
     var totalDistanceMeters: Double
+    /// Start offsets of original GPX track segments within points, including 0.
+    /// nil means legacy import or a route without recorded track boundaries.
+    /// Stored with the route so a GPX recording gap is not mistaken for road.
+    var trackSegmentStarts: [Int]?
     /// Original filename (e.g. "alps-day2.gpx"), for display.
     var sourceFilename: String?
     var createdAt: Date
@@ -86,6 +90,7 @@ struct SavedRoute: Codable, Identifiable, Hashable, Sendable {
          kind: RouteKind,
          points: [RoutePoint],
          totalDistanceMeters: Double,
+         trackSegmentStarts: [Int]? = nil,
          sourceFilename: String? = nil,
          createdAt: Date = .now) {
         self.id = id
@@ -93,6 +98,7 @@ struct SavedRoute: Codable, Identifiable, Hashable, Sendable {
         self.kind = kind
         self.points = points
         self.totalDistanceMeters = totalDistanceMeters
+        self.trackSegmentStarts = trackSegmentStarts
         self.sourceFilename = sourceFilename
         self.createdAt = createdAt
     }
@@ -232,4 +238,22 @@ extension RoutePoint {
     /// editable stops. At/below it (a handful of imported `<wpt>` stops)
     /// the editable list is shown. See SavedRouteDetailView / planning UI.
     static let editableListThreshold = 20
+}
+
+
+extension SavedRoute {
+    /// Recover the original recorded GPX segments without joining recording gaps.
+    /// A nil boundary list is a legacy track and is treated as one segment.
+    /// Malformed stored boundaries fail closed rather than inventing geometry.
+    var recordedTrackSegments: [[RoutePoint]]? {
+        guard kind == .track, !points.isEmpty else { return nil }
+        guard let starts = trackSegmentStarts else { return [points] }
+        guard !starts.isEmpty, starts[0] == 0,
+              starts.allSatisfy({ $0 >= 0 && $0 < points.count }),
+              zip(starts, starts.dropFirst()).allSatisfy({ pair in pair.0 < pair.1 }) else {
+            return nil
+        }
+        let ends = Array(starts.dropFirst()) + [points.count]
+        return zip(starts, ends).map { pair in Array(points[pair.0..<pair.1]) }
+    }
 }

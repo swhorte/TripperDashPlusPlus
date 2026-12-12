@@ -14,6 +14,7 @@
 		6C0A00000000000000000002 /* LinkErrorMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C0A00000000000000000001 /* LinkErrorMappingTests.swift */; };
 		6CEEF1E3E02E5B291694EB0C /* InteractiveMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BFF19EA4B0DFEC1244F8F68 /* InteractiveMapView.swift */; };
 		7E57000000000000000000A1 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E57000000000000000000A0 /* SmokeTests.swift */; };
+		7E57000000000000000000B1 /* PreparedOfflineCorridorPlannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E57000000000000000000B0 /* PreparedOfflineCorridorPlannerTests.swift */; };
 		AC1200000000000000000002 /* SharedDestinationResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1200000000000000000001 /* SharedDestinationResolverTests.swift */; };
 		7E57000000000000000000A3 /* WeatherAlongRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E57000000000000000000A2 /* WeatherAlongRouteTests.swift */; };
 		7E57000000000000000000A5 /* RideStatsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E57000000000000000000A4 /* RideStatsTests.swift */; };
@@ -128,6 +129,8 @@
 		F00DBABE00000000DEADBEF1 /* RouteTileCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBEF1 /* RouteTileCache.swift */; };
 		F00DBABE00000000DEADBEF2 /* SnapshotterPark.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBEF2 /* SnapshotterPark.swift */; };
 		F00DBABE00000000DEADBEF7 /* TileDiskCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBEF7 /* TileDiskCache.swift */; };
+		F00DBABE00000000DEADBF71 /* PreparedOfflineTileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBF71 /* PreparedOfflineTileStore.swift */; };
+		F00DBABE00000000DEADBF72 /* PreparedOfflineCorridorPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBF72 /* PreparedOfflineCorridorPlanner.swift */; };
 		F00DBABE00000000DEADBEF8 /* WebMercator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBEF8 /* WebMercator.swift */; };
 		F00DBABE00000000DEADBEF9 /* OSMTileFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBEF9 /* OSMTileFetcher.swift */; };
 		F00DBABE00000000DEADBF01 /* MapStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFEFEED00000000DEADBF01 /* MapStyle.swift */; };
@@ -194,6 +197,7 @@
 		6C0A00000000000000000001 /* LinkErrorMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkErrorMappingTests.swift; sourceTree = "<group>"; };
 		7BFF19EA4B0DFEC1244F8F68 /* InteractiveMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InteractiveMapView.swift; sourceTree = "<group>"; };
 		7E57000000000000000000A0 /* SmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
+		7E57000000000000000000B0 /* PreparedOfflineCorridorPlannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreparedOfflineCorridorPlannerTests.swift; sourceTree = "<group>"; };
 		AC1200000000000000000001 /* SharedDestinationResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedDestinationResolverTests.swift; sourceTree = "<group>"; };
 		7E57000000000000000000A2 /* WeatherAlongRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherAlongRouteTests.swift; sourceTree = "<group>"; };
 		7E57000000000000000000A4 /* RideStatsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideStatsTests.swift; sourceTree = "<group>"; };
@@ -312,6 +316,8 @@
 		CAFEFEED00000000DEADBEF1 /* RouteTileCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteTileCache.swift; sourceTree = "<group>"; };
 		CAFEFEED00000000DEADBEF2 /* SnapshotterPark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotterPark.swift; sourceTree = "<group>"; };
 		CAFEFEED00000000DEADBEF7 /* TileDiskCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TileDiskCache.swift; sourceTree = "<group>"; };
+		CAFEFEED00000000DEADBF71 /* PreparedOfflineTileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreparedOfflineTileStore.swift; sourceTree = "<group>"; };
+		CAFEFEED00000000DEADBF72 /* PreparedOfflineCorridorPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreparedOfflineCorridorPlanner.swift; sourceTree = "<group>"; };
 		CAFEFEED00000000DEADBEF8 /* WebMercator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebMercator.swift; sourceTree = "<group>"; };
 		CAFEFEED00000000DEADBEF9 /* OSMTileFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OSMTileFetcher.swift; sourceTree = "<group>"; };
 		CAFEFEED00000000DEADBF01 /* MapStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapStyle.swift; sourceTree = "<group>"; };
@@ -378,6 +384,7 @@
 			isa = PBXGroup;
 			children = (
 				7E57000000000000000000A0 /* SmokeTests.swift */,
+				7E57000000000000000000B0 /* PreparedOfflineCorridorPlannerTests.swift */,
 				AC1200000000000000000001 /* SharedDestinationResolverTests.swift */,
 				7E57000000000000000000A2 /* WeatherAlongRouteTests.swift */,
 				7E5700000000000000000B00 /* LegTailMapKitProbeTests.swift */,
@@ -511,6 +518,8 @@
 				CAFEFEED00000000DEADBEEF /* MapViewSource.swift */,
 				CAFEFEED00000000DEADBEF1 /* RouteTileCache.swift */,
 				CAFEFEED00000000DEADBEF7 /* TileDiskCache.swift */,
+				CAFEFEED00000000DEADBF71 /* PreparedOfflineTileStore.swift */,
+				CAFEFEED00000000DEADBF72 /* PreparedOfflineCorridorPlanner.swift */,
 				CAFEFEED00000000DEADBEF8 /* WebMercator.swift */,
 				CAFEFEED00000000DEADBEF9 /* OSMTileFetcher.swift */,
 				CAFEFEED00000000DEADBEF2 /* SnapshotterPark.swift */,
@@ -836,6 +845,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7E57000000000000000000A1 /* SmokeTests.swift in Sources */,
+				7E57000000000000000000B1 /* PreparedOfflineCorridorPlannerTests.swift in Sources */,
 				AC1200000000000000000002 /* SharedDestinationResolverTests.swift in Sources */,
 				7E57000000000000000000A3 /* WeatherAlongRouteTests.swift in Sources */,
 				7E5700000000000000000B01 /* LegTailMapKitProbeTests.swift in Sources */,
@@ -915,6 +925,8 @@
 				F00DBABE00000000DEADBEEF /* MapViewSource.swift in Sources */,
 				F00DBABE00000000DEADBEF1 /* RouteTileCache.swift in Sources */,
 				F00DBABE00000000DEADBEF7 /* TileDiskCache.swift in Sources */,
+				F00DBABE00000000DEADBF71 /* PreparedOfflineTileStore.swift in Sources */,
+				F00DBABE00000000DEADBF72 /* PreparedOfflineCorridorPlanner.swift in Sources */,
 				F00DBABE00000000DEADBEF8 /* WebMercator.swift in Sources */,
 				F00DBABE00000000DEADBEF9 /* OSMTileFetcher.swift in Sources */,
 				F00DBABE00000000DEADBEF2 /* SnapshotterPark.swift in Sources */,

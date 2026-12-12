@@ -1,0 +1,86 @@
+import CoreLocation
+import Foundation
+import Testing
+@testable import TripperDashPP
+
+struct PreparedOfflineCorridorPlannerTests {
+    private let namespace = "testtiles"
+
+    private func point(_ lat: Double, _ lon: Double) -> CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+
+    @Test func emptyRouteDoesNotReportReady() async throws {
+        let tiles = try PreparedOfflineCorridorPlanner.requiredTiles(
+            segments: [], namespace: namespace, zoomLevels: [13], bufferMeters: 0)
+        #expect(tiles.isEmpty)
+        let store = PreparedOfflineTileStore(baseDirectory:
+            FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let coverage = await store.coverage(for: tiles)
+        #expect(!coverage.isComplete)
+        #expect(coverage.required == 0)
+    }
+
+    @Test func overlappingSegmentsAreDeduplicated() throws {
+        let route = [point(-34.9, -54.95), point(-34.91, -54.94)]
+        let once = try PreparedOfflineCorridorPlanner.requiredTiles(
+            segments: [route], namespace: namespace, zoomLevels: [15], bufferMeters: 0)
+        let twice = try PreparedOfflineCorridorPlanner.requiredTiles(
+            segments: [route, route], namespace: namespace, zoomLevels: [15], bufferMeters: 0)
+        #expect(once == twice)
+        #expect(!once.isEmpty)
+    }
+
+    @Test func disconnectedSegmentsDoNotFillTheGap() throws {
+        let first = point(-34.9, -54.95)
+        let second = point(-34.9, -54.70)
+        let separated = try PreparedOfflineCorridorPlanner.requiredTiles(
+            segments: [[first], [second]], namespace: namespace,
+            zoomLevels: [15], bufferMeters: 0)
+        let joined = try PreparedOfflineCorridorPlanner.requiredTiles(
+            segments: [[first, second]], namespace: namespace,
+            zoomLevels: [15], bufferMeters: 0)
+        #expect(joined.count > separated.count)
+    }
+
+    @Test func sparseLongLegIsSampledContinuously() throws {
+        let tiles = try PreparedOfflineCorridorPlanner.requiredTiles(
+            segments: [[point(-34.9, -54.95), point(-34.9, -54.85)]],
+            namespace: namespace, zoomLevels: [15], bufferMeters: 0)
+        #expect(tiles.count > 2)
+        #expect(Set(tiles.map(\.x)).count > 2)
+    }
+
+    @Test func invalidInputsAreRejected() {
+        #expect(throws: PreparedOfflineCorridorError.self) {
+            try PreparedOfflineCorridorPlanner.requiredTiles(
+                segments: [[point(95, 0)]], namespace: namespace)
+        }
+        #expect(throws: PreparedOfflineCorridorError.self) {
+            try PreparedOfflineCorridorPlanner.requiredTiles(
+                segments: [[point(0, 0)]], namespace: "../escape")
+        }
+    }
+
+    @Test func retainedTileCoverageReflectsActualFiles() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("offline-tests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PreparedOfflineTileStore(baseDirectory: folder)
+        let first = PreparedTileKey(namespace: namespace, z: 13, x: 2000, y: 3000)
+        let second = PreparedTileKey(namespace: namespace, z: 13, x: 2001, y: 3000)
+        let before = await store.coverage(for: [first, second, first])
+        #expect(before.required == 2)
+        #expect(before.present == 0)
+        try await store.store(Data([1, 2, 3]), for: first)
+        let partial = await store.coverage(for: [first, second])
+        #expect(partial.present == 1)
+        #expect(!partial.isComplete)
+        try await store.store(Data([4, 5, 6]), for: second)
+        let complete = await store.coverage(for: [first, second])
+        #expect(complete.isComplete)
+        try await store.removeAll()
+        let cleared = await store.coverage(for: [first, second])
+        #expect(cleared.present == 0)
+    }
+}
