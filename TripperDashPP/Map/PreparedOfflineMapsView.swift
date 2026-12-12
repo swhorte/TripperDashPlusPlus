@@ -21,6 +21,7 @@ struct PreparedOfflineMapsView: View {
     @State private var retainedOfflineBytes: Int64?
     @State private var selectedZooms: Set<Int> = [13, 15, 16]
     @State private var audit: PreparedTileAudit?
+    @State private var incrementalCorridorBytes: (minimum: Int64, maximum: Int64)?
     @State private var isChecking = false
     @State private var errorMessage: String?
     @State private var showPackagePicker = false
@@ -189,6 +190,17 @@ struct PreparedOfflineMapsView: View {
                         ProgressView(value: audit.coverage.fraction)
                         Text("\(audit.coverage.present) of \(audit.coverage.required) tiles available")
                         Text("\(audit.coverage.missing) tiles missing")
+                        if let incrementalCorridorBytes {
+                            Text("Additional raster storage: \((Double(incrementalCorridorBytes.minimum) / 1_000_000).formatted(.number.precision(.fractionLength(0))))–\((Double(incrementalCorridorBytes.maximum) / 1_000_000).formatted(.number.precision(.fractionLength(0)))) MB")
+                                .font(.footnote)
+                            if let retainedOfflineBytes,
+                               offlineStorageBudgetGigabytes.isFinite,
+                               offlineStorageBudgetGigabytes > 0,
+                               Double(retainedOfflineBytes) + Double(incrementalCorridorBytes.maximum) > offlineStorageBudgetGigabytes * 1_000_000_000 {
+                                Label("Existing maps plus missing corridor tiles exceed your storage allowance.", systemImage: "exclamationmark.triangle")
+                                    .foregroundStyle(.orange).font(.footnote)
+                            }
+                        }
                         if audit.coverage.isComplete {
                             Label("All requested tiles are retained", systemImage: "checkmark.circle")
                                 .foregroundStyle(.green)
@@ -291,11 +303,16 @@ struct PreparedOfflineMapsView: View {
         isChecking = true
         errorMessage = nil
         audit = nil
+        incrementalCorridorBytes = nil
         defer { isChecking = false }
         do {
-            audit = try await PreparedOfflineCorridorPlanner.audit(
+            let required = try PreparedOfflineCorridorPlanner.requiredTiles(
                 for: route, namespace: namespace,
                 zoomLevels: selectedZooms.sorted(), bufferMeters: bufferMeters)
+            audit = await PreparedOfflineTileStore.shared.audit(for: required)
+            let estimate = await PreparedOfflineTileStore.shared.incrementalRasterEstimate(for: required)
+            incrementalCorridorBytes = (estimate.minimumBytes, estimate.maximumBytes)
+            retainedOfflineBytes = try? await PreparedOfflineTileStore.shared.retainedBytes()
         } catch {
             errorMessage = "Unable to calculate coverage for this route: \(error.localizedDescription)"
         }
