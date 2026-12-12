@@ -1,0 +1,111 @@
+//
+//  PreparedOfflineTileStore.swift
+//  TripperDashPP
+//
+//  Opt-in, user-retained map tiles. Separate from the original author's
+//  opportunistic Caches/RouteTiles store; no default behavior is changed.
+//
+//  IMPORTANT: This actor does not download tiles. Bulk downloading from
+//  tile.openstreetmap.org is prohibited by OSM's tile usage policy.
+//  A future preparation UI must use a provider that expressly permits
+//  offline/bulk downloads, or an authorized user-supplied package.
+//
+
+import Foundation
+
+/// Canonical XYZ address. The namespace must identify the actual tile
+/// provider, not just the map's light/dark palette.
+struct PreparedTileKey: Hashable, Sendable {
+    let namespace: String
+    let z: Int
+    let x: Int
+    let y: Int
+
+    var isValid: Bool {
+        guard (0...22).contains(z),
+              !namespace.isEmpty,
+              namespace.range(of: #"^[A-Za-z0-9_-]+$"#,
+                              options: .regularExpression) != nil else { return false }
+        let n = 1 << z
+        return x >= 0 && x < n && y >= 0 && y < n
+    }
+}
+
+struct PreparedTileCoverage: Sendable {
+    let required: Int
+    let present: Int
+
+    var missing: Int { max(0, required - present) }
+    var fraction: Double { required == 0 ? 0 : Double(present) / Double(required) }
+    var isComplete: Bool { required > 0 && missing == 0 }
+}
+
+enum PreparedTileStoreError: Error {
+    case invalidKey
+    case emptyData
+}
+
+/// Application Support is not subject to the routine cache eviction policy.
+/// Files still disappear if the app is deleted or the user removes a pack.
+/// This store intentionally does not change the original TileDiskCache.
+actor PreparedOfflineTileStore {
+    static let shared = PreparedOfflineTileStore()
+
+    private let baseDirectory: URL
+
+    init(baseDirectory: URL? = nil) {
+        if let baseDirectory {
+            self.baseDirectory = baseDirectory
+        } else {
+            let support = FileManager.default.urls(for: .applicationSupportDirectory,
+                                                    in: .userDomainMask)[0]
+            self.baseDirectory = support.appendingPathComponent("PreparedOfflineTiles",
+                                                                isDirectory: true)
+        }
+    }
+
+    private func fileURL(for key: PreparedTileKey) throws -> URL {
+        guard key.isValid else { throw PreparedTileStoreError.invalidKey }
+        return baseDirectory
+            .appendingPathComponent(key.namespace, isDirectory: true)
+            .appendingPathComponent(String(key.z), isDirectory: true)
+            .appendingPathComponent(String(key.x), isDirectory: true)
+            .appendingPathComponent("\(key.y).png")
+    }
+
+    func read(_ key: PreparedTileKey) -> Data? {
+        guard let url = try? fileURL(for: key) else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    func contains(_ key: PreparedTileKey) -> Bool {
+        guard let url = try? fileURL(for: key) else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    /// Caller must validate provider licensing and image bytes before write.
+    func store(_ data: Data, for key: PreparedTileKey) throws {
+        guard !data.isEmpty else { throw PreparedTileStoreError.emptyData }
+        let url = try fileURL(for: key)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true // Downloadable content, not iCloud backup.
+        try? url.setResourceValues(values)
+    }
+
+    /// Deduplicates required addresses; an empty set is NOT 'ready'.
+    func coverage(for required: [PreparedTileKey]) -> PreparedTileCoverage {
+        let unique = Set(required)
+        let present = unique.reduce(0) { count, key in count + (contains(key) ? 1 : 0) }
+        return PreparedTileCoverage(required: unique.count, present: present)
+    }
+
+    /// Explicit user-controlled deletion; never invoked by cache eviction.
+    func removeAll() throws {
+        if FileManager.default.fileExists(atPath: baseDirectory.path) {
+            try FileManager.default.removeItem(at: baseDirectory)
+        }
+    }
+}
