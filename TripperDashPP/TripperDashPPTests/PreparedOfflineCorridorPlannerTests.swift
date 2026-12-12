@@ -93,6 +93,21 @@ struct PreparedOfflineCorridorPlannerTests {
         #expect(final.missingKeys.isEmpty)
     }
 
+    @Test func incrementalEstimateCountsOnlyMissingUniqueTiles() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("offline-incremental-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PreparedOfflineTileStore(baseDirectory: folder)
+        let first = PreparedTileKey(namespace: namespace, z: 13, x: 2000, y: 3000)
+        let second = PreparedTileKey(namespace: namespace, z: 13, x: 2001, y: 3000)
+        try await store.store(Data([1, 2, 3]), for: first)
+        let estimate = await store.incrementalRasterEstimate(for: [first, second, second])
+        #expect(estimate.missing == 1)
+        #expect(estimate.minimumBytes == 15_000)
+        #expect(estimate.maximumBytes == 60_000)
+        #expect(try await store.retainedBytes() == 3)
+    }
+
     @Test func retainedTileCoverageReflectsActualFiles() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("offline-tests-\(UUID().uuidString)")
