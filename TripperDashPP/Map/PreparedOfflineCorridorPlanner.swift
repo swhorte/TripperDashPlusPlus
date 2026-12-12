@@ -8,6 +8,7 @@
 
 import CoreLocation
 import Foundation
+import TripperDevelopmentCore
 
 enum PreparedOfflineCorridorError: Error {
     case invalidInput
@@ -19,6 +20,24 @@ enum PreparedOfflineCorridorError: Error {
 enum PreparedOfflineCorridorPlanner {
     /// Limits accidental worldwide plans before any network operation.
     static let maximumTiles = 100_000
+
+    /// Convert the original GPX track segments directly into map coverage.
+    /// Track-segment boundaries remain intact: no artificial bridge is added.
+    /// This only computes required addresses and never downloads tiles.
+    static func requiredTiles(
+        forGPX data: Data,
+        namespace: String,
+        zoomLevels: [Int] = [13, 15, 16],
+        bufferMeters: Double = 1_500
+    ) throws -> [PreparedTileKey] {
+        let track = try ExactGPXImporter.parse(data)
+        let segments = track.segments.map { segment in
+            segment.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        }
+        return try requiredTiles(segments: segments, namespace: namespace,
+                                 zoomLevels: zoomLevels, bufferMeters: bufferMeters)
+    }
+
 
     static func requiredTiles(
         segments: [[CLLocationCoordinate2D]],
