@@ -6,6 +6,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import ImageIO
+import CoreLocation
 
 struct PreparedOfflineMapsView: View {
     let route: SavedRoute
@@ -13,6 +14,7 @@ struct PreparedOfflineMapsView: View {
     @AppStorage("offline.travelDistanceKilometers") private var travelDistanceKilometers = 500.0
     @AppStorage("offline.travelBufferKilometers") private var travelBufferKilometers = 75.0
     @State private var selectedPreparationMode = 0
+    @State private var travelDayBoundsDescription: String?
     @State private var selectedZooms: Set<Int> = [13, 15, 16]
     @State private var audit: PreparedTileAudit?
     @State private var isChecking = false
@@ -86,7 +88,18 @@ struct PreparedOfflineMapsView: View {
                             Text("Enter positive distances for both fields.")
                                 .foregroundStyle(.red)
                         }
-                        Text("Saved as your defaults. Full-day geographic coverage and download size estimates are not implemented yet; these values do not alter the route-corridor downloader.")
+                        Button("Preview travel-day coverage") {
+                            previewTravelDayBounds()
+                        }
+                        .disabled(!travelDistanceKilometers.isFinite || travelDistanceKilometers <= 0 ||
+                                  !travelBufferKilometers.isFinite || travelBufferKilometers < 0)
+                        if let travelDayBoundsDescription {
+                            Text(travelDayBoundsDescription)
+                                .font(.footnote)
+                                .textSelection(.enabled)
+                        }
+                        Text("Geographic preview only. Map downloads, storage estimates and offline routing coverage are not yet available for full-day mode.")
+                            .font(.footnote).foregroundStyle(.secondary)
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
                         Text("Prepare only the selected GPX route and its corridor.")
@@ -167,7 +180,42 @@ struct PreparedOfflineMapsView: View {
                 }
             }
             .onChange(of: bufferMeters) { _, _ in audit = nil }
-            .onChange(of: selectedPreparationMode) { _, _ in audit = nil }
+            .onChange(of: selectedPreparationMode) { _, _ in
+                audit = nil
+                travelDayBoundsDescription = nil
+            }
+            .onChange(of: travelDistanceKilometers) { _, _ in travelDayBoundsDescription = nil }
+            .onChange(of: travelBufferKilometers) { _, _ in travelDayBoundsDescription = nil }
+        }
+    }
+
+    @MainActor
+    private func previewTravelDayBounds() {
+        do {
+            let coordinates = route.points.map(\.coordinate)
+            let segments: [[CLLocationCoordinate2D]]
+            if let starts = route.trackSegmentStarts, !starts.isEmpty {
+                guard starts.first == 0,
+                      starts.allSatisfy({ $0 >= 0 && $0 < coordinates.count }),
+                      zip(starts, starts.dropFirst()).allSatisfy({ $0.0 < $0.1 })
+                else {
+                    travelDayBoundsDescription = "Invalid GPX track segment boundaries."
+                    return
+                }
+                let ends = Array(starts.dropFirst()) + [coordinates.count]
+                segments = zip(starts, ends).map { Array(coordinates[$0.0..<$0.1]) }
+            } else {
+                segments = [coordinates]
+            }
+            let bounds = try OfflineTravelAreaPlanner.travelDayBounds(
+                segments: segments,
+                distanceMeters: travelDistanceKilometers * 1_000,
+                bufferMeters: travelBufferKilometers * 1_000)
+            travelDayBoundsDescription = String(
+                format: "Geographic envelope: S %.4f°, W %.4f°, N %.4f°, E %.4f°.",
+                bounds.south, bounds.west, bounds.north, bounds.east)
+        } catch {
+            travelDayBoundsDescription = "Unable to preview area: \(error.localizedDescription)"
         }
     }
 
