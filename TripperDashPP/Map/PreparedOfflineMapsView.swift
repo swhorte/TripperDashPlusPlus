@@ -94,10 +94,12 @@ struct PreparedOfflineMapsView: View {
                     }
                 }
                 Section("Coverage area") {
+                    if selectedPreparationMode == 0 {
                     Picker("Corridor width", selection: $bufferMeters) {
                         Text("500 m each side").tag(500.0)
                         Text("1.5 km each side").tag(1_500.0)
                         Text("3 km each side").tag(3_000.0)
+                    }
                     }
                     ForEach(zoomOptions, id: \.self) { zoom in
                         Toggle("Map detail level \(zoom)", isOn: Binding(
@@ -114,7 +116,7 @@ struct PreparedOfflineMapsView: View {
                         Text("Full-day coverage checks will become available when the provider-independent area planner is connected.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                    if let audit, selectedPreparationMode == 0 {
+                    if selectedPreparationMode == 0, let audit {
                         ProgressView(value: audit.coverage.fraction)
                         Text("\(audit.coverage.present) of \(audit.coverage.required) tiles available")
                         Text("\(audit.coverage.missing) tiles missing")
@@ -125,7 +127,7 @@ struct PreparedOfflineMapsView: View {
                             Text("Not ready for guaranteed offline map display.")
                                 .foregroundStyle(.secondary)
                         }
-                    } else {
+                    } else if selectedPreparationMode == 0 {
                         Text("Run a coverage check to inspect retained tiles.")
                             .foregroundStyle(.secondary)
                     }
