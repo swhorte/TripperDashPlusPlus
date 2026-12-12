@@ -39,6 +39,52 @@ struct PreparedOfflineMapsView: View {
     private var namespace: String { useThunderforest ? ThunderforestOfflineDownloader.namespace : "osm" }
     private let zoomOptions = [13, 15, 16]
 
+    @ViewBuilder
+    private var fullDayStorageEstimate: some View {
+                        if let bounds = travelDayPreviewBounds, !selectedZooms.isEmpty {
+                            let estimate = OfflineRasterStorageEstimate.estimate(
+                                bounds: bounds, zoomLevels: selectedZooms)
+                            Text("Raster tile estimate: \(estimate.tileCount.formatted()) tiles")
+                            if let fullDayRetainedTiles {
+                                Text("Already present in selected map source: \(fullDayRetainedTiles.formatted()) tiles")
+                                    .font(.footnote)
+                                Text("Additional tiles estimated: \(max(0, estimate.tileCount - fullDayRetainedTiles).formatted())")
+                                    .font(.footnote)
+                            }
+                                .font(.subheadline)
+                            let missingTileCount = max(0, estimate.tileCount - (fullDayRetainedTiles ?? 0))
+                            let incrementalUpperMB = Double(missingTileCount) * 60_000 / 1_000_000
+                            Text("Additional raster storage estimate: \((Double(missingTileCount) * 15_000 / 1_000_000).formatted(.number.precision(.fractionLength(0))))–\(incrementalUpperMB.formatted(.number.precision(.fractionLength(0)))) MB")
+
+                                .font(.subheadline)
+                            if let retainedOfflineBytes {
+                                Text("Already retained: \((Double(retainedOfflineBytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(2)))) GB across offline raster maps.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                            if let availableDeviceBytes {
+                                Text("Device space available: \((Double(availableDeviceBytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(2)))) GB")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                if incrementalUpperMB * 1_000_000 > Double(availableDeviceBytes) {
+                                    Label("Upper raster estimate exceeds reported device free space. Downloading is not enabled.", systemImage: "externaldrive.badge.exclamationmark")
+                                        .foregroundStyle(.orange).font(.footnote)
+                                }
+                            }
+                            if offlineStorageBudgetGigabytes.isFinite && offlineStorageBudgetGigabytes > 0 {
+                                if incrementalUpperMB + Double(retainedOfflineBytes ?? 0) / 1_000_000 > offlineStorageBudgetGigabytes * 1_000 {
+                                    Label("Existing retained maps plus estimated missing tiles exceed your \(offlineStorageBudgetGigabytes.formatted()) GB allowance.", systemImage: "exclamationmark.triangle")
+                                        .foregroundStyle(.orange)
+                                        .font(.footnote)
+                                }
+                            } else {
+                                Text("Set a positive offline-map storage allowance in Preferences to enable budget warnings.")
+                                    .font(.footnote).foregroundStyle(.orange)
+                            }
+                            Text("Assumes 15–60 KB per 256×256 PNG tile. This counts all tiles in the bounding rectangle, not just the GPX corridor. Actual storage depends on provider, terrain and compression; vector packages cannot be estimated from raster counts.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -133,47 +179,7 @@ struct PreparedOfflineMapsView: View {
                                 .font(.footnote)
                                 .textSelection(.enabled)
                         }
-                        if let bounds = travelDayPreviewBounds, !selectedZooms.isEmpty {
-                            let estimate = OfflineRasterStorageEstimate.estimate(
-                                bounds: bounds, zoomLevels: selectedZooms)
-                            Text("Raster tile estimate: \(estimate.tileCount.formatted()) tiles")
-                            if let fullDayRetainedTiles {
-                                Text("Already present in selected map source: \(fullDayRetainedTiles.formatted()) tiles")
-                                    .font(.footnote)
-                                Text("Additional tiles estimated: \(max(0, estimate.tileCount - fullDayRetainedTiles).formatted())")
-                                    .font(.footnote)
-                            }
-                                .font(.subheadline)
-                            let missingTileCount = max(0, estimate.tileCount - (fullDayRetainedTiles ?? 0))
-                            let incrementalUpperMB = Double(missingTileCount) * 60_000 / 1_000_000
-                            Text("Additional raster storage estimate: \((Double(missingTileCount) * 15_000 / 1_000_000).formatted(.number.precision(.fractionLength(0))))–\(incrementalUpperMB.formatted(.number.precision(.fractionLength(0)))) MB")
-
-                                .font(.subheadline)
-                            if let retainedOfflineBytes {
-                                Text("Already retained: \((Double(retainedOfflineBytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(2)))) GB across offline raster maps.")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
-                            if let availableDeviceBytes {
-                                Text("Device space available: \((Double(availableDeviceBytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(2)))) GB")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                                if incrementalUpperMB * 1_000_000 > Double(availableDeviceBytes) {
-                                    Label("Upper raster estimate exceeds reported device free space. Downloading is not enabled.", systemImage: "externaldrive.badge.exclamationmark")
-                                        .foregroundStyle(.orange).font(.footnote)
-                                }
-                            }
-                            if offlineStorageBudgetGigabytes.isFinite && offlineStorageBudgetGigabytes > 0 {
-                                if incrementalUpperMB + Double(retainedOfflineBytes ?? 0) / 1_000_000 > offlineStorageBudgetGigabytes * 1_000 {
-                                    Label("Existing retained maps plus estimated missing tiles exceed your \(offlineStorageBudgetGigabytes.formatted()) GB allowance.", systemImage: "exclamationmark.triangle")
-                                        .foregroundStyle(.orange)
-                                        .font(.footnote)
-                                }
-                            } else {
-                                Text("Set a positive offline-map storage allowance in Preferences to enable budget warnings.")
-                                    .font(.footnote).foregroundStyle(.orange)
-                            }
-                            Text("Assumes 15–60 KB per 256×256 PNG tile. This counts all tiles in the bounding rectangle, not just the GPX corridor. Actual storage depends on provider, terrain and compression; vector packages cannot be estimated from raster counts.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                        fullDayStorageEstimate
                         Button("Check existing full-day tiles") {
                             Task { await inspectFullDayOverlap() }
                         }
