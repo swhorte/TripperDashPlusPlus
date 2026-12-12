@@ -139,4 +139,37 @@ struct PreparedOfflineCorridorPlannerTests {
         #expect(actual.count < wronglyBridged.count)
     }
 
+
+    @Test func savedRouteAuditReportsMissingRetainedTiles() async throws {
+        let gpx = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <gpx version="1.1" creator="test">
+          <trk><trkseg>
+            <trkpt lat="-34.9" lon="-54.95"/>
+            <trkpt lat="-34.901" lon="-54.949"/>
+          </trkseg></trk>
+        </gpx>
+        """
+        let route = try GPXImporter.importRoute(from: Data(gpx.utf8),
+                                                filename: "audit.gpx")
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("route-audit-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PreparedOfflineTileStore(baseDirectory: folder)
+        let before = try await PreparedOfflineCorridorPlanner.audit(
+            for: route, namespace: namespace, zoomLevels: [13],
+            bufferMeters: 0, store: store)
+        #expect(before.coverage.required > 0)
+        #expect(before.coverage.present == 0)
+        #expect(!before.coverage.isComplete)
+        for key in before.missingKeys {
+            try await store.store(Data([1]), for: key)
+        }
+        let after = try await PreparedOfflineCorridorPlanner.audit(
+            for: route, namespace: namespace, zoomLevels: [13],
+            bufferMeters: 0, store: store)
+        #expect(after.coverage.isComplete)
+        #expect(after.missingKeys.isEmpty)
+    }
+
 }
