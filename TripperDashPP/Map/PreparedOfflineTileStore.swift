@@ -127,6 +127,14 @@ actor PreparedOfflineTileStore {
         )
     }
 
+    /// Exact incremental byte count for a known set of tile addresses.
+    /// Missing tiles are deduplicated; already retained tiles cost zero additional bytes.
+    /// The byte range is illustrative until provider tile sizes are known.
+    func incrementalRasterEstimate(for required: [PreparedTileKey]) -> (missing: Int, minimumBytes: Int64, maximumBytes: Int64) {
+        let missing = Set(required).filter { !contains($0) }.count
+        return (missing, Int64(missing) * 15_000, Int64(missing) * 60_000)
+    }
+
     /// Sum actual retained tile file sizes across all provider namespaces.
     /// Shared tiles are counted once, regardless of how many routes need them.
     /// Does not include future vector packages or unrelated iOS caches.
