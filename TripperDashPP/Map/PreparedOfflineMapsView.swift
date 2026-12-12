@@ -20,6 +20,7 @@ struct PreparedOfflineMapsView: View {
     @State private var travelDayPreviewBounds: OfflineMapBounds?
     @State private var retainedOfflineBytes: Int64?
     @State private var availableDeviceBytes: Int64?
+    @State private var fullDayRetainedTiles: Int64?
     @State private var selectedZooms: Set<Int> = [13, 15, 16]
     @State private var audit: PreparedTileAudit?
     @State private var incrementalCorridorBytes: (minimum: Int64, maximum: Int64)?
@@ -136,8 +137,17 @@ struct PreparedOfflineMapsView: View {
                             let estimate = OfflineRasterStorageEstimate.estimate(
                                 bounds: bounds, zoomLevels: selectedZooms)
                             Text("Raster tile estimate: \(estimate.tileCount.formatted()) tiles")
+                            if let fullDayRetainedTiles {
+                                Text("Already present in selected map source: \(fullDayRetainedTiles.formatted()) tiles")
+                                    .font(.footnote)
+                                Text("Additional tiles estimated: \(max(0, estimate.tileCount - fullDayRetainedTiles).formatted())")
+                                    .font(.footnote)
+                            }
                                 .font(.subheadline)
-                            Text("Illustrative storage: \(estimate.minimumMegabytes.formatted(.number.precision(.fractionLength(0))))–\(estimate.maximumMegabytes.formatted(.number.precision(.fractionLength(0)))) MB")
+                            let missingTileCount = max(0, estimate.tileCount - (fullDayRetainedTiles ?? 0))
+                            let incrementalUpperMB = Double(missingTileCount) * 60_000 / 1_000_000
+                            Text("Additional raster storage estimate: \((Double(missingTileCount) * 15_000 / 1_000_000).formatted(.number.precision(.fractionLength(0))))–\(incrementalUpperMB.formatted(.number.precision(.fractionLength(0)))) MB")
+
                                 .font(.subheadline)
                             if let retainedOfflineBytes {
                                 Text("Already retained: \((Double(retainedOfflineBytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(2)))) GB across offline raster maps.")
@@ -146,14 +156,14 @@ struct PreparedOfflineMapsView: View {
                             if let availableDeviceBytes {
                                 Text("Device space available: \((Double(availableDeviceBytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(2)))) GB")
                                     .font(.footnote).foregroundStyle(.secondary)
-                                if estimate.maximumMegabytes * 1_000_000 > Double(availableDeviceBytes) {
+                                if incrementalUpperMB * 1_000_000 > Double(availableDeviceBytes) {
                                     Label("Upper raster estimate exceeds reported device free space. Downloading is not enabled.", systemImage: "externaldrive.badge.exclamationmark")
                                         .foregroundStyle(.orange).font(.footnote)
                                 }
                             }
                             if offlineStorageBudgetGigabytes.isFinite && offlineStorageBudgetGigabytes > 0 {
-                                if estimate.maximumMegabytes + Double(retainedOfflineBytes ?? 0) / 1_000_000 > offlineStorageBudgetGigabytes * 1_000 {
-                                    Label("Existing retained maps plus the upper raster estimate exceed your \(offlineStorageBudgetGigabytes.formatted()) GB allowance. This conservative estimate does not subtract overlapping tiles.", systemImage: "exclamationmark.triangle")
+                                if incrementalUpperMB + Double(retainedOfflineBytes ?? 0) / 1_000_000 > offlineStorageBudgetGigabytes * 1_000 {
+                                    Label("Existing retained maps plus estimated missing tiles exceed your \(offlineStorageBudgetGigabytes.formatted()) GB allowance.", systemImage: "exclamationmark.triangle")
                                         .foregroundStyle(.orange)
                                         .font(.footnote)
                                 }
@@ -164,6 +174,10 @@ struct PreparedOfflineMapsView: View {
                             Text("Assumes 15–60 KB per 256×256 PNG tile. This counts all tiles in the bounding rectangle, not just the GPX corridor. Actual storage depends on provider, terrain and compression; vector packages cannot be estimated from raster counts.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
+                        Button("Check existing full-day tiles") {
+                            Task { await inspectFullDayOverlap() }
+                        }
+                        .disabled(travelDayPreviewBounds == nil || selectedZooms.isEmpty || isChecking)
                         Text("Preview and estimate only. No full-day download or offline routing is enabled.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
@@ -267,7 +281,10 @@ struct PreparedOfflineMapsView: View {
                 audit = nil
                 travelDayBoundsDescription = nil
                 travelDayPreviewBounds = nil
+                fullDayRetainedTiles = nil
             }
+            .onChange(of: selectedZooms) { _, _ in fullDayRetainedTiles = nil }
+            .onChange(of: useThunderforest) { _, _ in fullDayRetainedTiles = nil }
             .onChange(of: travelDistanceKilometers) { _, _ in
                 travelDayBoundsDescription = nil
                 travelDayPreviewBounds = nil
@@ -302,11 +319,28 @@ struct PreparedOfflineMapsView: View {
                 distanceMeters: travelDistanceKilometers * 1_000,
                 bufferMeters: travelBufferKilometers * 1_000)
             travelDayPreviewBounds = bounds
+            fullDayRetainedTiles = nil
             travelDayBoundsDescription = String(
                 format: "Geographic envelope: S %.4f°, W %.4f°, N %.4f°, E %.4f°.",
                 bounds.south, bounds.west, bounds.north, bounds.east)
         } catch {
             travelDayBoundsDescription = "Unable to preview area: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func inspectFullDayOverlap() async {
+        guard let bounds = travelDayPreviewBounds else { return }
+        isChecking = true
+        defer { isChecking = false }
+        do {
+            fullDayRetainedTiles = try await PreparedOfflineTileStore.shared.retainedTileCount(
+                namespace: namespace, bounds: bounds, zoomLevels: selectedZooms)
+            retainedOfflineBytes = try await PreparedOfflineTileStore.shared.retainedBytes()
+            errorMessage = nil
+        } catch {
+            fullDayRetainedTiles = nil
+            errorMessage = "Unable to inspect existing full-day tiles: \(error.localizedDescription)"
         }
     }
 
