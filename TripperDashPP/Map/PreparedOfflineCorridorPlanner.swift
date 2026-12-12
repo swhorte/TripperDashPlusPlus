@@ -31,6 +31,10 @@ enum PreparedOfflineCorridorPlanner {
               PreparedTileKey(namespace: namespace, z: 0, x: 0, y: 0).isValid
         else { throw PreparedOfflineCorridorError.invalidInput }
 
+        guard segments.contains(where: { !$0.isEmpty }) else {
+            throw PreparedOfflineCorridorError.invalidInput
+        }
+
         var result = Set<PreparedTileKey>()
         for z in Set(zoomLevels).sorted() {
             let n = 1 << z
@@ -47,7 +51,13 @@ enum PreparedOfflineCorridorPlanner {
                 for i in projected.indices {
                     let a = projected[i]
                     let b = projected[min(i + 1, projected.count - 1)]
-                    let dx = b.x - a.x
+                    // Web Mercator wraps horizontally. Use the shortest
+                    // longitudinal arc across the date line, rather than
+                    // accidentally planning nearly the entire world.
+                    let rawDX = b.x - a.x
+                    let dx = rawDX > Double(n) / 2 ? rawDX - Double(n)
+                           : rawDX < -Double(n) / 2 ? rawDX + Double(n)
+                           : rawDX
                     let dy = b.y - a.y
                     let steps = max(1, Int(ceil(max(abs(dx), abs(dy)) * 2)))
                     guard steps <= maximumTiles else {
