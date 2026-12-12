@@ -114,4 +114,29 @@ struct PreparedOfflineCorridorPlannerTests {
         let cleared = await store.coverage(for: [first, second])
         #expect(cleared.present == 0)
     }
+
+    @Test func importedGPXTrackBreaksArePreservedInOfflineCoverage() throws {
+        let gpx = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <gpx version="1.1" creator="test">
+          <trk><name>Two segments</name>
+            <trkseg><trkpt lat="-34.9" lon="-54.95"/></trkseg>
+            <trkseg><trkpt lat="-34.9" lon="-54.70"/></trkseg>
+          </trk>
+        </gpx>
+        """
+        let route = try GPXImporter.importRoute(from: Data(gpx.utf8),
+                                                filename: "segments.gpx")
+        let actual = try PreparedOfflineCorridorPlanner.requiredTiles(
+            for: route, namespace: namespace, zoomLevels: [15], bufferMeters: 0)
+        let expected = try PreparedOfflineCorridorPlanner.requiredTiles(
+            segments: [[point(-34.9, -54.95)], [point(-34.9, -54.70)]],
+            namespace: namespace, zoomLevels: [15], bufferMeters: 0)
+        let wronglyBridged = try PreparedOfflineCorridorPlanner.requiredTiles(
+            segments: [[point(-34.9, -54.95), point(-34.9, -54.70)]],
+            namespace: namespace, zoomLevels: [15], bufferMeters: 0)
+        #expect(actual == expected)
+        #expect(actual.count < wronglyBridged.count)
+    }
+
 }
