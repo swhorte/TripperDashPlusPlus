@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(FoundationXML)
 import FoundationXML
+#endif
 
 /// Lossless GPX track geometry and track-segment boundaries.
 /// This deliberately does not use GPX routes (<rte>) or MapKit directions.
