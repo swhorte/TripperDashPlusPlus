@@ -7,6 +7,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ImageIO
 import CoreLocation
+import MapKit
 
 struct PreparedOfflineMapsView: View {
     let route: SavedRoute
@@ -15,6 +16,7 @@ struct PreparedOfflineMapsView: View {
     @AppStorage("offline.travelBufferKilometers") private var travelBufferKilometers = 75.0
     @State private var selectedPreparationMode = 0
     @State private var travelDayBoundsDescription: String?
+    @State private var travelDayPreviewBounds: OfflineMapBounds?
     @State private var selectedZooms: Set<Int> = [13, 15, 16]
     @State private var audit: PreparedTileAudit?
     @State private var isChecking = false
@@ -93,13 +95,40 @@ struct PreparedOfflineMapsView: View {
                         }
                         .disabled(!travelDistanceKilometers.isFinite || travelDistanceKilometers <= 0 ||
                                   !travelBufferKilometers.isFinite || travelBufferKilometers < 0)
+                        if let bounds = travelDayPreviewBounds {
+                            if bounds.west <= bounds.east {
+                                Map(initialPosition: .region(MKCoordinateRegion(
+                                    center: CLLocationCoordinate2D(
+                                        latitude: (bounds.south + bounds.north) / 2,
+                                        longitude: (bounds.west + bounds.east) / 2),
+                                    span: MKCoordinateSpan(
+                                        latitudeDelta: max(0.01, (bounds.north - bounds.south) * 1.3),
+                                        longitudeDelta: max(0.01, (bounds.east - bounds.west) * 1.3))
+                                ))) {
+                                    MapPolygon(coordinates: [
+                                        CLLocationCoordinate2D(latitude: bounds.south, longitude: bounds.west),
+                                        CLLocationCoordinate2D(latitude: bounds.south, longitude: bounds.east),
+                                        CLLocationCoordinate2D(latitude: bounds.north, longitude: bounds.east),
+                                        CLLocationCoordinate2D(latitude: bounds.north, longitude: bounds.west)
+                                    ])
+                                    .foregroundStyle(.blue.opacity(0.18))
+                                    .stroke(.blue, lineWidth: 2)
+                                }
+                                .frame(height: 250)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                Text("Shaded rectangle is the geographic envelope, not confirmed downloaded coverage.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            } else {
+                                Text("This envelope crosses the date line. Coordinates appear below; the map is withheld to avoid a misleading worldwide rectangle.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
                         if let travelDayBoundsDescription {
                             Text(travelDayBoundsDescription)
                                 .font(.footnote)
                                 .textSelection(.enabled)
                         }
                         Text("Geographic preview only. Map downloads, storage estimates and offline routing coverage are not yet available for full-day mode.")
-                            .font(.footnote).foregroundStyle(.secondary)
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
                         Text("Prepare only the selected GPX route and its corridor.")
@@ -183,9 +212,16 @@ struct PreparedOfflineMapsView: View {
             .onChange(of: selectedPreparationMode) { _, _ in
                 audit = nil
                 travelDayBoundsDescription = nil
+                travelDayPreviewBounds = nil
             }
-            .onChange(of: travelDistanceKilometers) { _, _ in travelDayBoundsDescription = nil }
-            .onChange(of: travelBufferKilometers) { _, _ in travelDayBoundsDescription = nil }
+            .onChange(of: travelDistanceKilometers) { _, _ in
+                travelDayBoundsDescription = nil
+                travelDayPreviewBounds = nil
+            }
+            .onChange(of: travelBufferKilometers) { _, _ in
+                travelDayBoundsDescription = nil
+                travelDayPreviewBounds = nil
+            }
         }
     }
 
@@ -211,6 +247,7 @@ struct PreparedOfflineMapsView: View {
                 segments: segments,
                 distanceMeters: travelDistanceKilometers * 1_000,
                 bufferMeters: travelBufferKilometers * 1_000)
+            travelDayPreviewBounds = bounds
             travelDayBoundsDescription = String(
                 format: "Geographic envelope: S %.4f°, W %.4f°, N %.4f°, E %.4f°.",
                 bounds.south, bounds.west, bounds.north, bounds.east)
