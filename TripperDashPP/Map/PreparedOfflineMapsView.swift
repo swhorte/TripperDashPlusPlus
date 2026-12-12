@@ -17,10 +17,14 @@ struct PreparedOfflineMapsView: View {
     @State private var showPackagePicker = false
     @State private var packageRightsConfirmed = false
     @State private var importMessage: String?
+    @State private var useThunderforest = false
+    @State private var thunderforestKey = ""
+    @State private var paidPlanConfirmed = false
+    @State private var downloadProgress = ""
 
     // The renderer currently consumes the OSM Carto tile namespace.
     // This is a coverage inspection, NOT permission to bulk-download OSM.
-    private let namespace = "osm"
+    private var namespace: String { useThunderforest ? ThunderforestOfflineDownloader.namespace : "osm" }
     private let zoomOptions = [13, 15, 16]
 
     var body: some View {
@@ -30,6 +34,24 @@ struct PreparedOfflineMapsView: View {
                     Text(route.name).font(.headline)
                     Text("Check which map tiles are retained on this device.")
                         .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Section("Map source") {
+                    Toggle("Thunderforest Outdoors (licensed offline)", isOn: $useThunderforest)
+                        .onChange(of: useThunderforest) { _, _ in audit = nil }
+                    if useThunderforest {
+                        SecureField("Thunderforest API key", text: $thunderforestKey)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Toggle("My plan permits bulk offline downloads (Small Business or higher)",
+                               isOn: $paidPlanConfirmed)
+                        Button("Download missing route tiles") {
+                            Task { await downloadThunderforest() }
+                        }
+                        .disabled(isChecking || !paidPlanConfirmed || thunderforestKey.count != 32 || selectedZooms.isEmpty)
+                        if !downloadProgress.isEmpty { Text(downloadProgress).font(.footnote) }
+                        Text("Thunderforest Outdoors tiles are retained separately from Standard OSM maps. This option does not switch the riding renderer yet.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 Section("Coverage area") {
                     Picker("Corridor width", selection: $bufferMeters) {
@@ -78,7 +100,7 @@ struct PreparedOfflineMapsView: View {
                     Toggle("I have permission to retain these map tiles offline",
                            isOn: $packageRightsConfirmed)
                     Button("Import XYZ tile folder") { showPackagePicker = true }
-                        .disabled(!packageRightsConfirmed || isChecking)
+                        .disabled(!packageRightsConfirmed || isChecking || useThunderforest)
                     Text("Choose a folder of z/x/y.png tiles matching the current map style. Only tiles needed for this route are imported. The package must be authorized for offline use.")
                         .font(.footnote).foregroundStyle(.secondary)
                     if let importMessage { Text(importMessage).font(.footnote) }
@@ -148,6 +170,30 @@ struct PreparedOfflineMapsView: View {
             importMessage = "Imported \(imported) route tiles. \(audit?.coverage.missing ?? 0) still missing."
         } catch {
             errorMessage = "Tile import failed: \(error.localizedDescription)"
+        }
+    }
+
+
+    @MainActor
+    private func downloadThunderforest() async {
+        guard useThunderforest, paidPlanConfirmed else { return }
+        isChecking = true
+        errorMessage = nil
+        downloadProgress = "Preparing download…"
+        defer { isChecking = false }
+        do {
+            let required = try PreparedOfflineCorridorPlanner.requiredTiles(
+                for: route, namespace: ThunderforestOfflineDownloader.namespace,
+                zoomLevels: selectedZooms.sorted(), bufferMeters: bufferMeters)
+            try await ThunderforestOfflineDownloader.shared.download(
+                required: required, apiKey: thunderforestKey,
+                paidOfflinePlanConfirmed: paidPlanConfirmed) { done, total in
+                    await MainActor.run { downloadProgress = "\(done) / \(total) tiles downloaded" }
+                }
+            audit = await PreparedOfflineTileStore.shared.audit(for: required)
+            downloadProgress = "Download complete. \(audit?.coverage.missing ?? 0) tiles missing."
+        } catch {
+            errorMessage = "Download stopped: \(error.localizedDescription)"
         }
     }
 
