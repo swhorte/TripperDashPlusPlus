@@ -38,10 +38,10 @@ enum PreparedOfflineCorridorPlanner {
             // across a malformed segment break.
             guard starts.first == 0,
                   starts.allSatisfy({ $0 >= 0 && $0 < coordinates.count }),
-                  zip(starts, starts.dropFirst()).allSatisfy({ $0 < $1 })
+                  zip(starts, starts.dropFirst()).allSatisfy({ $0.0 < $0.1 })
             else { throw PreparedOfflineCorridorError.invalidInput }
             let ends = Array(starts.dropFirst()) + [coordinates.count]
-            segments = zip(starts, ends).map { Array(coordinates[$0..<$1]) }
+            segments = zip(starts, ends).map { Array(coordinates[$0.0..<$0.1]) }
         } else {
             segments = [coordinates]
         }
