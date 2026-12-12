@@ -10,6 +10,9 @@ import ImageIO
 struct PreparedOfflineMapsView: View {
     let route: SavedRoute
     @State private var bufferMeters: Double = 1_500
+    @AppStorage("offline.travelDistanceKilometers") private var travelDistanceKilometers = 500.0
+    @AppStorage("offline.travelBufferKilometers") private var travelBufferKilometers = 75.0
+    @State private var selectedPreparationMode = 0
     @State private var selectedZooms: Set<Int> = [13, 15, 16]
     @State private var audit: PreparedTileAudit?
     @State private var isChecking = false
@@ -47,9 +50,46 @@ struct PreparedOfflineMapsView: View {
                         Button("Download missing route tiles") {
                             Task { await downloadThunderforest() }
                         }
-                        .disabled(isChecking || !paidPlanConfirmed || thunderforestKey.count != 32 || selectedZooms.isEmpty)
+                        .disabled(isChecking || !paidPlanConfirmed || thunderforestKey.count != 32 || selectedZooms.isEmpty || selectedPreparationMode != 0)
                         if !downloadProgress.isEmpty { Text(downloadProgress).font(.footnote) }
                         Text("Thunderforest Outdoors tiles are retained separately from Standard OSM maps. This option does not switch the riding renderer yet.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Section("Preparation area") {
+                    Picker("Preparation mode", selection: $selectedPreparationMode) {
+                        Text("Route corridor").tag(0)
+                        Text("Full travel day").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    if selectedPreparationMode == 1 {
+                        HStack {
+                            Text("Expected travel distance")
+                            Spacer()
+                            TextField("km", value: $travelDistanceKilometers, format: .number)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 90)
+                            Text("km")
+                        }
+                        HStack {
+                            Text("Buffer each side")
+                            Spacer()
+                            TextField("km", value: $travelBufferKilometers, format: .number)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 90)
+                            Text("km")
+                        }
+                        if !travelDistanceKilometers.isFinite || travelDistanceKilometers <= 0 ||
+                           !travelBufferKilometers.isFinite || travelBufferKilometers <= 0 {
+                            Text("Enter positive distances for both fields.")
+                                .foregroundStyle(.red)
+                        }
+                        Text("Saved as your defaults. Full-day geographic coverage and download size estimates are not implemented yet; these values do not alter the route-corridor downloader.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Text("Prepare only the selected GPX route and its corridor.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -70,7 +110,11 @@ struct PreparedOfflineMapsView: View {
                     }
                 }
                 Section("Retained map coverage") {
-                    if let audit {
+                    if selectedPreparationMode == 1 {
+                        Text("Full-day coverage checks will become available when the provider-independent area planner is connected.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let audit, selectedPreparationMode == 0 {
                         ProgressView(value: audit.coverage.fraction)
                         Text("\(audit.coverage.present) of \(audit.coverage.required) tiles available")
                         Text("\(audit.coverage.missing) tiles missing")
@@ -94,13 +138,13 @@ struct PreparedOfflineMapsView: View {
                         if isChecking { ProgressView() }
                         else { Text("Check coverage") }
                     }
-                    .disabled(isChecking || selectedZooms.isEmpty)
+                    .disabled(isChecking || selectedZooms.isEmpty || selectedPreparationMode != 0)
                 }
                 Section("Import authorized map tiles") {
                     Toggle("I have permission to retain these map tiles offline",
                            isOn: $packageRightsConfirmed)
                     Button("Import XYZ tile folder") { showPackagePicker = true }
-                        .disabled(!packageRightsConfirmed || isChecking || useThunderforest)
+                        .disabled(!packageRightsConfirmed || isChecking || useThunderforest || selectedPreparationMode != 0)
                     Text("Choose a folder of z/x/y.png tiles matching the current map style. Only tiles needed for this route are imported. The package must be authorized for offline use.")
                         .font(.footnote).foregroundStyle(.secondary)
                     if let importMessage { Text(importMessage).font(.footnote) }
@@ -121,6 +165,7 @@ struct PreparedOfflineMapsView: View {
                 }
             }
             .onChange(of: bufferMeters) { _, _ in audit = nil }
+            .onChange(of: selectedPreparationMode) { _, _ in audit = nil }
         }
     }
 
