@@ -73,6 +73,26 @@ struct PreparedOfflineCorridorPlannerTests {
         }
     }
 
+    @Test func missingTileAuditIsDeduplicatedAndDeterministic() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("offline-audit-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PreparedOfflineTileStore(baseDirectory: folder)
+        let first = PreparedTileKey(namespace: namespace, z: 13, x: 2000, y: 3000)
+        let second = PreparedTileKey(namespace: namespace, z: 13, x: 2001, y: 3000)
+        let initial = await store.audit(for: [second, first, second])
+        #expect(initial.coverage.required == 2)
+        #expect(initial.missingKeys == [first, second])
+        try await store.store(Data([1, 2, 3]), for: first)
+        let partial = await store.audit(for: [second, first, second])
+        #expect(partial.coverage.present == 1)
+        #expect(partial.missingKeys == [second])
+        try await store.store(Data([4, 5, 6]), for: second)
+        let final = await store.audit(for: [first, second])
+        #expect(final.coverage.isComplete)
+        #expect(final.missingKeys.isEmpty)
+    }
+
     @Test func retainedTileCoverageReflectsActualFiles() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("offline-tests-\(UUID().uuidString)")
