@@ -173,3 +173,51 @@ struct PreparedOfflineCorridorPlannerTests {
     }
 
 }
+
+ 
+struct OfflineTravelAreaPlannerTests {
+    private func point(_ lat: Double, _ lon: Double) -> CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+
+    @Test func travelDayStopsAtRequestedDistance() throws {
+        let bounds = try OfflineTravelAreaPlanner.travelDayBounds(
+            segments: [[point(0, 0), point(0, 1)]],
+            distanceMeters: 10_000, bufferMeters: 0)
+        #expect(bounds.east > 0.08 && bounds.east < 0.10)
+        #expect(bounds.west == 0)
+    }
+
+    @Test func bufferExpandsTravelDayEnvelope() throws {
+        let tight = try OfflineTravelAreaPlanner.travelDayBounds(
+            segments: [[point(-34.9, -54.95), point(-34.8, -54.8)]],
+            distanceMeters: 500_000, bufferMeters: 0)
+        let expanded = try OfflineTravelAreaPlanner.travelDayBounds(
+            segments: [[point(-34.9, -54.95), point(-34.8, -54.8)]],
+            distanceMeters: 500_000, bufferMeters: 75_000)
+        #expect(expanded.south < tight.south)
+        #expect(expanded.north > tight.north)
+        #expect(expanded.west < tight.west)
+        #expect(expanded.east > tight.east)
+    }
+
+    @Test func datelineCrossingUsesWrappedBounds() throws {
+        let bounds = try OfflineTravelAreaPlanner.bufferedBounds(
+            points: [point(0, 179.9), point(0, -179.9)], bufferMeters: 0)
+        #expect(bounds.west > bounds.east)
+        #expect(bounds.contains(point(0, 180)))
+        #expect(bounds.contains(point(0, -180)))
+        #expect(!bounds.contains(point(0, 0)))
+    }
+
+    @Test func invalidAndEmptyPlansAreRejected() {
+        #expect(throws: OfflineTravelAreaError.self) {
+            try OfflineTravelAreaPlanner.travelDayBounds(
+                segments: [], distanceMeters: 500_000, bufferMeters: 75_000)
+        }
+        #expect(throws: OfflineTravelAreaError.self) {
+            try OfflineTravelAreaPlanner.radiusBounds(
+                center: point(0, 0), meters: -1)
+        }
+    }
+}
