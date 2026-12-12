@@ -19,6 +19,7 @@ struct PreparedOfflineMapsView: View {
     @State private var travelDayBoundsDescription: String?
     @State private var travelDayPreviewBounds: OfflineMapBounds?
     @State private var retainedOfflineBytes: Int64?
+    @State private var availableDeviceBytes: Int64?
     @State private var selectedZooms: Set<Int> = [13, 15, 16]
     @State private var audit: PreparedTileAudit?
     @State private var incrementalCorridorBytes: (minimum: Int64, maximum: Int64)?
@@ -142,6 +143,14 @@ struct PreparedOfflineMapsView: View {
                                 Text("Already retained: \((Double(retainedOfflineBytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(2)))) GB across offline raster maps.")
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
+                            if let availableDeviceBytes {
+                                Text("Device space available: \((Double(availableDeviceBytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(2)))) GB")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                if estimate.maximumMegabytes * 1_000_000 > Double(availableDeviceBytes) {
+                                    Label("Upper raster estimate exceeds reported device free space. Downloading is not enabled.", systemImage: "externaldrive.badge.exclamationmark")
+                                        .foregroundStyle(.orange).font(.footnote)
+                                }
+                            }
                             if offlineStorageBudgetGigabytes.isFinite && offlineStorageBudgetGigabytes > 0 {
                                 if estimate.maximumMegabytes + Double(retainedOfflineBytes ?? 0) / 1_000_000 > offlineStorageBudgetGigabytes * 1_000 {
                                     Label("Existing retained maps plus the upper raster estimate exceed your \(offlineStorageBudgetGigabytes.formatted()) GB allowance. This conservative estimate does not subtract overlapping tiles.", systemImage: "exclamationmark.triangle")
@@ -156,7 +165,6 @@ struct PreparedOfflineMapsView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Text("Preview and estimate only. No full-day download or offline routing is enabled.")
-                            .font(.footnote).foregroundStyle(.secondary)
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
                         Text("Prepare only the selected GPX route and its corridor.")
@@ -249,6 +257,10 @@ struct PreparedOfflineMapsView: View {
             }
             .task {
                 retainedOfflineBytes = try? await PreparedOfflineTileStore.shared.retainedBytes()
+                if let attributes = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory()),
+                   let free = attributes[.systemFreeSize] as? NSNumber {
+                    availableDeviceBytes = free.int64Value
+                }
             }
             .onChange(of: bufferMeters) { _, _ in audit = nil }
             .onChange(of: selectedPreparationMode) { _, _ in
