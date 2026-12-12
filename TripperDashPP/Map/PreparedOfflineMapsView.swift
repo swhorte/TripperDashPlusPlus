@@ -45,17 +45,16 @@ struct PreparedOfflineMapsView: View {
                             let estimate = OfflineRasterStorageEstimate.estimate(
                                 bounds: bounds, zoomLevels: selectedZooms)
                             Text("Raster tile estimate: \(estimate.tileCount.formatted()) tiles")
+                                .font(.subheadline)
                             if let fullDayRetainedTiles {
                                 Text("Already present in selected map source: \(fullDayRetainedTiles.formatted()) tiles")
                                     .font(.footnote)
                                 Text("Additional tiles estimated: \(max(0, estimate.tileCount - fullDayRetainedTiles).formatted())")
                                     .font(.footnote)
                             }
-                                .font(.subheadline)
                             let missingTileCount = max(0, estimate.tileCount - (fullDayRetainedTiles ?? 0))
                             let incrementalUpperMB = Double(missingTileCount) * 60_000 / 1_000_000
                             Text("Additional raster storage estimate: \((Double(missingTileCount) * 15_000 / 1_000_000).formatted(.number.precision(.fractionLength(0))))–\(incrementalUpperMB.formatted(.number.precision(.fractionLength(0)))) MB")
-
                                 .font(.subheadline)
                             if let retainedOfflineBytes {
                                 Text("Already retained: \((Double(retainedOfflineBytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(2)))) GB across offline raster maps.")
