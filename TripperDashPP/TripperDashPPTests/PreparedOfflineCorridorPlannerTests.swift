@@ -11,9 +11,11 @@ struct PreparedOfflineCorridorPlannerTests {
     }
 
     @Test func emptyRouteDoesNotReportReady() async throws {
-        let tiles = try PreparedOfflineCorridorPlanner.requiredTiles(
-            segments: [], namespace: namespace, zoomLevels: [13], bufferMeters: 0)
-        #expect(tiles.isEmpty)
+        #expect(throws: PreparedOfflineCorridorError.self) {
+            try PreparedOfflineCorridorPlanner.requiredTiles(
+                segments: [], namespace: namespace, zoomLevels: [13], bufferMeters: 0)
+        }
+        let tiles: [PreparedTileKey] = []
         let store = PreparedOfflineTileStore(baseDirectory:
             FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         let coverage = await store.coverage(for: tiles)
@@ -49,6 +51,15 @@ struct PreparedOfflineCorridorPlannerTests {
             namespace: namespace, zoomLevels: [15], bufferMeters: 0)
         #expect(tiles.count > 2)
         #expect(Set(tiles.map(\.x)).count > 2)
+    }
+
+    @Test func dateLineCrossingDoesNotPlanWholeWorld() throws {
+        let tiles = try PreparedOfflineCorridorPlanner.requiredTiles(
+            segments: [[point(0, 179.99), point(0, -179.99)]],
+            namespace: namespace, zoomLevels: [13], bufferMeters: 0)
+        #expect(tiles.count < 20)
+        #expect(tiles.contains(where: { $0.x == 0 }))
+        #expect(tiles.contains(where: { $0.x == (1 << 13) - 1 }))
     }
 
     @Test func invalidInputsAreRejected() {
