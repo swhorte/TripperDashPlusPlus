@@ -18,6 +18,7 @@ struct PreparedOfflineMapsView: View {
     @State private var selectedPreparationMode = 0
     @State private var travelDayBoundsDescription: String?
     @State private var travelDayPreviewBounds: OfflineMapBounds?
+    @State private var retainedOfflineBytes: Int64?
     @State private var selectedZooms: Set<Int> = [13, 15, 16]
     @State private var audit: PreparedTileAudit?
     @State private var isChecking = false
@@ -136,9 +137,13 @@ struct PreparedOfflineMapsView: View {
                                 .font(.subheadline)
                             Text("Illustrative storage: \(estimate.minimumMegabytes.formatted(.number.precision(.fractionLength(0))))–\(estimate.maximumMegabytes.formatted(.number.precision(.fractionLength(0)))) MB")
                                 .font(.subheadline)
+                            if let retainedOfflineBytes {
+                                Text("Already retained: \((Double(retainedOfflineBytes) / 1_000_000_000).formatted(.number.precision(.fractionLength(2)))) GB across offline raster maps.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
                             if offlineStorageBudgetGigabytes.isFinite && offlineStorageBudgetGigabytes > 0 {
-                                if estimate.maximumMegabytes > offlineStorageBudgetGigabytes * 1_000 {
-                                    Label("Upper raster estimate exceeds your \(offlineStorageBudgetGigabytes.formatted()) GB offline-map allowance. Reduce the area or detail, or choose a compact vector package when available.", systemImage: "exclamationmark.triangle")
+                                if estimate.maximumMegabytes + Double(retainedOfflineBytes ?? 0) / 1_000_000 > offlineStorageBudgetGigabytes * 1_000 {
+                                    Label("Existing retained maps plus the upper raster estimate exceed your \(offlineStorageBudgetGigabytes.formatted()) GB allowance. This conservative estimate does not subtract overlapping tiles.", systemImage: "exclamationmark.triangle")
                                         .foregroundStyle(.orange)
                                         .font(.footnote)
                                 }
@@ -229,6 +234,9 @@ struct PreparedOfflineMapsView: View {
                 case .success(let url): Task { await importFolder(url) }
                 case .failure(let error): errorMessage = error.localizedDescription
                 }
+            }
+            .task {
+                retainedOfflineBytes = try? await PreparedOfflineTileStore.shared.retainedBytes()
             }
             .onChange(of: bufferMeters) { _, _ in audit = nil }
             .onChange(of: selectedPreparationMode) { _, _ in
