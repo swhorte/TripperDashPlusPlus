@@ -86,7 +86,7 @@ actor PreparedOfflineTileStore {
     /// Caller must validate provider licensing and image bytes before write.
     func store(_ data: Data, for key: PreparedTileKey) throws {
         guard !data.isEmpty else { throw PreparedTileStoreError.emptyData }
-        let url = try fileURL(for: key)
+        var url = try fileURL(for: key)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
