@@ -93,6 +93,24 @@ struct PreparedOfflineCorridorPlannerTests {
         #expect(final.missingKeys.isEmpty)
     }
 
+    @Test func fullDayOverlapCountsRetainedTileWithoutEnumeratingMissingArea() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("offline-full-day-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PreparedOfflineTileStore(baseDirectory: folder)
+        let center = PreparedTileKey(namespace: namespace, z: 13, x: 4096, y: 4096)
+        let outside = PreparedTileKey(namespace: namespace, z: 13, x: 1000, y: 1000)
+        try await store.store(Data([1]), for: center)
+        try await store.store(Data([2]), for: outside)
+        let bounds = OfflineMapBounds(south: -1, west: -1, north: 1, east: 1)
+        let count = try await store.retainedTileCount(
+            namespace: namespace, bounds: bounds, zoomLevels: [13])
+        #expect(count == 1)
+        let otherZoom = try await store.retainedTileCount(
+            namespace: namespace, bounds: bounds, zoomLevels: [14])
+        #expect(otherZoom == 0)
+    }
+
     @Test func incrementalEstimateCountsOnlyMissingUniqueTiles() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("offline-incremental-\(UUID().uuidString)")
