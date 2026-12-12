@@ -127,6 +127,27 @@ actor PreparedOfflineTileStore {
         )
     }
 
+    /// Sum actual retained tile file sizes across all provider namespaces.
+    /// Shared tiles are counted once, regardless of how many routes need them.
+    /// Does not include future vector packages or unrelated iOS caches.
+    func retainedBytes() throws -> Int64 {
+        guard FileManager.default.fileExists(atPath: baseDirectory.path) else { return 0 }
+        guard let enumerator = FileManager.default.enumerator(
+            at: baseDirectory,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        var total: Int64 = 0
+        for case let url as URL in enumerator {
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            guard values.isRegularFile == true else { continue }
+            let bytes = Int64(values.fileSize ?? 0)
+            let (sum, overflow) = total.addingReportingOverflow(bytes)
+            total = overflow ? Int64.max : sum
+        }
+        return total
+    }
+
     /// Explicit user-controlled deletion; never invoked by cache eviction.
     func removeAll() throws {
         if FileManager.default.fileExists(atPath: baseDirectory.path) {
