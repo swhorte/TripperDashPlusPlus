@@ -128,7 +128,18 @@ struct PreparedOfflineMapsView: View {
                                 .font(.footnote)
                                 .textSelection(.enabled)
                         }
-                        Text("Geographic preview only. Map downloads, storage estimates and offline routing coverage are not yet available for full-day mode.")
+                        if let bounds = travelDayPreviewBounds, !selectedZooms.isEmpty {
+                            let estimate = OfflineRasterStorageEstimate.estimate(
+                                bounds: bounds, zoomLevels: selectedZooms)
+                            Text("Raster tile estimate: \(estimate.tileCount.formatted()) tiles")
+                                .font(.subheadline)
+                            Text("Illustrative storage: \(estimate.minimumMegabytes.formatted(.number.precision(.fractionLength(0))))–\(estimate.maximumMegabytes.formatted(.number.precision(.fractionLength(0)))) MB")
+                                .font(.subheadline)
+                            Text("Assumes 15–60 KB per 256×256 PNG tile. This counts all tiles in the bounding rectangle, not just the GPX corridor. Actual storage depends on provider, terrain and compression; vector packages cannot be estimated from raster counts.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Text("Preview and estimate only. No full-day download or offline routing is enabled.")
+                            .font(.footnote).foregroundStyle(.secondary)
                             .font(.footnote).foregroundStyle(.secondary)
                     } else {
                         Text("Prepare only the selected GPX route and its corridor.")
@@ -329,4 +340,51 @@ struct PreparedOfflineMapsView: View {
         }
     }
 
+}
+
+ 
+/// Planning-only estimate for raster XYZ tiles; never a download authorization.
+private enum OfflineRasterStorageEstimate {
+    struct Result {
+        let tileCount: Int64
+        var minimumMegabytes: Double { Double(tileCount) * 15_000 / 1_000_000 }
+        var maximumMegabytes: Double { Double(tileCount) * 60_000 / 1_000_000 }
+    }
+
+    static func estimate(bounds: OfflineMapBounds, zoomLevels: Set<Int>) -> Result {
+        let west = bounds.west, east = bounds.east
+        guard bounds.south.isFinite, bounds.north.isFinite,
+              west.isFinite, east.isFinite,
+              bounds.south >= -85.0511, bounds.north <= 85.0511,
+              bounds.south <= bounds.north,
+              zoomLevels.allSatisfy({ (0...22).contains($0) })
+        else { return Result(tileCount: 0) }
+        var total: Int64 = 0
+        for zoom in zoomLevels {
+            let n = Int64(1) << zoom
+            let latitudeToY: (Double) -> Int64 = { latitude in
+                let radians = latitude * .pi / 180
+                let projected = (1 - log(tan(radians) + 1 / cos(radians)) / .pi) / 2
+                return min(n - 1, max(0, Int64(floor(projected * Double(n)))))
+            }
+            let minY = latitudeToY(bounds.north)
+            let maxY = latitudeToY(bounds.south)
+            let widthDegrees = west <= east ? east - west : (180 - west) + (east + 180)
+            let xCount: Int64
+            if widthDegrees >= 360 {
+                xCount = n
+            } else {
+                let start = Int64(floor((west + 180) / 360 * Double(n)))
+                let end = Int64(floor((west + widthDegrees + 180) / 360 * Double(n)))
+                xCount = min(n, max(1, end - start + 1))
+            }
+            let rows = maxY - minY + 1
+            let (tiles, multipliedOverflow) = xCount.multipliedReportingOverflow(by: rows)
+            if multipliedOverflow { return Result(tileCount: Int64.max) }
+            let (sum, addedOverflow) = total.addingReportingOverflow(tiles)
+            if addedOverflow { return Result(tileCount: Int64.max) }
+            total = sum
+        }
+        return Result(tileCount: total)
+    }
 }
