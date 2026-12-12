@@ -58,7 +58,7 @@ enum OfflinePreparationRegion: Sendable {
     /// outside this provider-neutral specification.
     case routeCorridor(bufferMeters: Double)
     /// A day's intended journey with room for unplanned destinations.
-    case travelDay(bufferMeters: Double)
+    case travelDay(distanceMeters: Double, bufferMeters: Double)
     /// No known route: center and a circular geographic coverage area.
     case radius(center: CLLocationCoordinate2D, meters: Double)
     /// Manually selected rectangle (including dateline crossings).
@@ -73,7 +73,8 @@ struct OfflinePreparationProfile: Sendable {
     static let suggestedTravelDayBufferMeters = 75_000.0
 
     static var standardTravelDay: Self {
-        .init(region: .travelDay(bufferMeters: suggestedTravelDayBufferMeters),
+        .init(region: .travelDay(distanceMeters: suggestedTravelDayDistanceMeters,
+                                 bufferMeters: suggestedTravelDayBufferMeters),
               capabilities: [.cartography, .roadRouting, .destinationSearch])
     }
 }
@@ -97,5 +98,27 @@ enum OfflineMapReadiness {
                 result.formUnion(package.capabilities)
             }
         }
+    }
+}
+
+
+/// Per-rider preferences. Defaults are suggestions, not restrictions.
+/// A preparation adapter must estimate actual size and ask for confirmation
+/// before fetching; it may reject an unserviceable provider-specific plan.
+struct OfflinePreparationPreferences: Codable, Sendable {
+    var travelDistanceKilometers: Double = 500
+    var corridorBufferKilometers: Double = 75
+    var preferredZoomLevels: [Int] = [13, 15, 16]
+
+    var isValid: Bool {
+        travelDistanceKilometers.isFinite && travelDistanceKilometers > 0 &&
+        corridorBufferKilometers.isFinite && corridorBufferKilometers > 0 &&
+        !preferredZoomLevels.isEmpty &&
+        preferredZoomLevels.allSatisfy { (0...22).contains($0) }
+    }
+
+    var travelDayRegion: OfflinePreparationRegion {
+        .travelDay(distanceMeters: travelDistanceKilometers * 1_000,
+                   bufferMeters: corridorBufferKilometers * 1_000)
     }
 }
