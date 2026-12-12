@@ -86,8 +86,8 @@ struct PreparedOfflineMapsView: View {
                             Text("km")
                         }
                         if !travelDistanceKilometers.isFinite || travelDistanceKilometers <= 0 ||
-                           !travelBufferKilometers.isFinite || travelBufferKilometers <= 0 {
-                            Text("Enter positive distances for both fields.")
+                           !travelBufferKilometers.isFinite || travelBufferKilometers < 0 {
+                            Text("Enter a positive travel distance and a nonnegative buffer.")
                                 .foregroundStyle(.red)
                         }
                         Button("Preview travel-day coverage") {
@@ -135,6 +135,15 @@ struct PreparedOfflineMapsView: View {
                                 .font(.subheadline)
                             Text("Illustrative storage: \(estimate.minimumMegabytes.formatted(.number.precision(.fractionLength(0))))–\(estimate.maximumMegabytes.formatted(.number.precision(.fractionLength(0)))) MB")
                                 .font(.subheadline)
+                            if estimate.tileCount > 100_000 {
+                                Label("Very large raster area — choose fewer detail levels, reduce the buffer, or use compact vector packages when supported.", systemImage: "exclamationmark.triangle")
+                                    .foregroundStyle(.orange)
+                                    .font(.footnote)
+                            }
+                            if estimate.maximumMegabytes > 5_000 {
+                                Text("The upper illustrative estimate exceeds 5 GB. This is not a suitable default for a mobile download.")
+                                    .font(.footnote).foregroundStyle(.orange)
+                            }
                             Text("Assumes 15–60 KB per 256×256 PNG tile. This counts all tiles in the bounding rectangle, not just the GPX corridor. Actual storage depends on provider, terrain and compression; vector packages cannot be estimated from raster counts.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
