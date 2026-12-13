@@ -229,12 +229,14 @@ struct PreparedOfflineMapsView: View {
                             }
                         }
                         if audit.coverage.isComplete {
-                            Label("All requested tiles are retained", systemImage: "checkmark.circle")
+                            Label("All requested raster tiles are retained for this source and zoom selection", systemImage: "checkmark.circle")
                                 .foregroundStyle(.green)
                         } else {
-                            Text("Not ready for guaranteed offline map display.")
-                                .foregroundStyle(.secondary)
+                            Label("Raster coverage incomplete for this source and zoom selection", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
                         }
+                        Text("This checks retained tile files only. It does not verify tile image integrity, offline routing, turn instructions, or whether the riding renderer uses this map source. Standard navigation remains active.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     } else if selectedPreparationMode == 0 {
                         Text("Run a coverage check to inspect retained tiles.")
                             .foregroundStyle(.secondary)
