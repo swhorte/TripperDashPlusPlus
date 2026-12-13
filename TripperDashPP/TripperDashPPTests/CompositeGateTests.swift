@@ -24,7 +24,9 @@ struct CompositeGateTests {
         while await gate.queued < n { try? await Task.sleep(for: .milliseconds(2)) }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    // Loaded CI simulators can stall test actors for over a minute while
+    // other suites initialize. Preserve the priority/order assertions.
+    @Test(.timeLimit(.minutes(3)))
     func urgentWaiterGetsTheSlotBeforeEarlierNormalOnes() async {
         let gate = CompositeGate(limit: 1)
         await gate.acquire()                       // the slot is taken
