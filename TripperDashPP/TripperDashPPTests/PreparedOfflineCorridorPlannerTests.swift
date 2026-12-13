@@ -122,7 +122,14 @@ struct PreparedOfflineCorridorPlannerTests {
         let audit = await store.audit(for: [key])
         #expect(audit.coverage.present == 0)
         #expect(audit.missingKeys == [key])
-        try await store.store(validTileData(), for: key)
+        // A PNG signature and IHDR dimensions do not prove the file
+        // contains a complete image. Truncation must not count as coverage.
+        let valid = validTileData()
+        let truncated = Data(valid.prefix(33))
+        try truncated.write(to: file, options: .atomic)
+        #expect(await store.read(key) == nil)
+        #expect(!(await store.audit(for: [key])).coverage.isComplete)
+        try await store.store(valid, for: key)
         #expect((await store.audit(for: [key])).coverage.isComplete)
     }
 
