@@ -91,9 +91,13 @@ actor PreparedOfflineTileStore {
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight] as? Int
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width == 256, height == 256,
+              // Header dimensions alone are insufficient: a truncated PNG
+              // can advertise 256×256 while lacking decodable image data.
+              CGImageSourceCreateImageAtIndex(source, 0, nil) != nil
         else { return false }
-        return width == 256 && height == 256
+        return true
     }
 
     func read(_ key: PreparedTileKey) -> Data? {
