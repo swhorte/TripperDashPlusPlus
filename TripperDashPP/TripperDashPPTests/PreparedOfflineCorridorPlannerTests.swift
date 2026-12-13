@@ -133,6 +133,24 @@ struct PreparedOfflineCorridorPlannerTests {
         #expect((await store.audit(for: [key])).coverage.isComplete)
     }
 
+    @Test func explicitLicensedTileSourceFailsClosedWhenNotPrepared() async {
+        let fetcher = OSMTileFetcher.shared
+        #expect(OSMTileFetcher.PreparedSource.standard.namespace == nil)
+        #expect(OSMTileFetcher.PreparedSource.thunderforestOutdoors.namespace ==
+                ThunderforestOfflineDownloader.namespace)
+        // A never-prepared tile must not trigger a request to OSM or
+        // Thunderforest; the renderer can show a missing-tile background.
+        let missing = await fetcher.retainedTile(
+            source: .thunderforestOutdoors, z: 0, x: 0, y: 0)
+        #expect(missing == nil)
+        #expect(await fetcher.retainedTile(
+            source: .thunderforestOutdoors, z: -1, x: 0, y: 0) == nil)
+        #expect(await fetcher.retainedTile(
+            source: .thunderforestOutdoors, z: 13, x: 0, y: -1) == nil)
+        #expect(await fetcher.retainedTile(
+            source: .standard, z: 13, x: 0, y: 0) == nil)
+    }
+
     @Test func providerNamespacesNeverShareRetainedTiles() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("offline-provider-\(UUID().uuidString)")
