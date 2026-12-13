@@ -144,6 +144,9 @@ actor OSMTileFetcher {
         // Sanity-clamp y to valid range (Web Mercator). x wraps around
         // the antimeridian but we don't expect any real-world route
         // to hit longitude ±180 within the lateral buffer.
+        // Reject invalid zoom before shifting: a negative or oversized z can
+        // trap before the y-range check, especially with imported GPX plans.
+        guard (0...22).contains(z) else { throw OSMTileFetchError.http(status: 400) }
         let n = 1 << z
         guard y >= 0 && y < n else { throw OSMTileFetchError.http(status: 400) }
         let xWrapped = ((x % n) + n) % n   // wrap negatives too
