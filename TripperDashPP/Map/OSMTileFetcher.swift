@@ -133,6 +133,33 @@ actor OSMTileFetcher {
     /// two HTTP requests. Network-efficient AND nicer to OSM.org.
     private var inFlightTasks: [String: Task<Data, Error>] = [:]
 
+    /// Explicitly selected source for prepared tiles. Standard remains the
+    /// default and never consumes a different provider's retained imagery.
+    /// Thunderforest is retained-only: a missing tile fails closed rather
+    /// than falling back to OSM Carto with mismatched attribution.
+    enum PreparedSource: Sendable {
+        case standard
+        case thunderforestOutdoors
+
+        var namespace: String? {
+            switch self {
+            case .standard: nil
+            case .thunderforestOutdoors: ThunderforestOfflineDownloader.namespace
+            }
+        }
+    }
+
+    /// Retained-only lookup for an explicitly selected licensed provider.
+    /// This does not initiate any network request or change Standard mode.
+    func retainedTile(source: PreparedSource, z: Int, x: Int, y: Int) async -> Data? {
+        guard let namespace = source.namespace, (0...22).contains(z) else { return nil }
+        let n = 1 << z
+        guard (0..<n).contains(y) else { return nil }
+        let wrappedX = ((x % n) + n) % n
+        return await PreparedOfflineTileStore.shared.read(
+            PreparedTileKey(namespace: namespace, z: z, x: wrappedX, y: y))
+    }
+
     /// Fetch the PNG bytes for tile (z, x, y) in the given `style`.
     /// Returns the raw PNG data — caller is responsible for caching to
     /// disk (via TileDiskCache, keyed by the same style) and decoding to
