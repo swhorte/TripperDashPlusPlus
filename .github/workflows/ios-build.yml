@@ -24,9 +24,8 @@ on:
       - "docs/**"
       - "**/*.md"
 
-concurrency:
-  group: ios-build-${{ github.ref }}
-  cancel-in-progress: false
+# Avoid GitHub concurrency-group pending-run replacement. Each push retains
+# its own CI result; GitHub's normal runner queue handles capacity.
 
 jobs:
   build:
