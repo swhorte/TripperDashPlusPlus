@@ -210,7 +210,7 @@ struct PreparedOfflineMapsView: View {
                 }
                 Section("Retained map coverage") {
                     if selectedPreparationMode == 1 {
-                        Text("Full-day coverage checks will become available when the provider-independent area planner is connected.")
+                        Text("Full-day checks inspect retained tiles within the geographic envelope. They do not prove continuous map coverage along the route.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if selectedPreparationMode == 0, let audit {
@@ -304,21 +304,15 @@ struct PreparedOfflineMapsView: View {
     @MainActor
     private func previewTravelDayBounds() {
         do {
-            let coordinates = route.points.map(\.coordinate)
-            let segments: [[CLLocationCoordinate2D]]
-            if let starts = route.trackSegmentStarts, !starts.isEmpty {
-                guard starts.first == 0,
-                      starts.allSatisfy({ $0 >= 0 && $0 < coordinates.count }),
-                      zip(starts, starts.dropFirst()).allSatisfy({ $0.0 < $0.1 })
-                else {
-                    travelDayBoundsDescription = "Invalid GPX track segment boundaries."
-                    return
-                }
-                let ends = Array(starts.dropFirst()) + [coordinates.count]
-                segments = zip(starts, ends).map { Array(coordinates[$0.0..<$0.1]) }
-            } else {
-                segments = [coordinates]
+            // Use the same validated recorded segments as corridor planning.
+            // Do not invent a straight-line bridge across GPX track breaks.
+            guard let recordedSegments = route.recordedTrackSegments else {
+                travelDayPreviewBounds = nil
+                fullDayRetainedTiles = nil
+                travelDayBoundsDescription = "This route has no valid recorded GPX segments."
+                return
             }
+            let segments = recordedSegments.map { $0.map(\.coordinate) }
             let bounds = try OfflineTravelAreaPlanner.travelDayBounds(
                 segments: segments,
                 distanceMeters: travelDistanceKilometers * 1_000,
