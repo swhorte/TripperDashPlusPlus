@@ -133,6 +133,22 @@ struct PreparedOfflineCorridorPlannerTests {
         #expect((await store.audit(for: [key])).coverage.isComplete)
     }
 
+    @Test func providerNamespacesNeverShareRetainedTiles() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("offline-provider-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PreparedOfflineTileStore(baseDirectory: folder)
+        let licensed = PreparedTileKey(namespace: ThunderforestOfflineDownloader.namespace,
+                                       z: 13, x: 2000, y: 3000)
+        let standard = PreparedTileKey(namespace: "osm", z: 13, x: 2000, y: 3000)
+        try await store.store(validTileData(), for: licensed)
+        #expect(await store.read(licensed) != nil)
+        #expect(await store.read(standard) == nil)
+        #expect((await store.audit(for: [licensed])).coverage.isComplete)
+        #expect(!(await store.audit(for: [standard])).coverage.isComplete)
+        #expect((await store.audit(for: [standard])).missingKeys == [standard])
+    }
+
     @Test func fullDayOverlapCountsRetainedTileWithoutEnumeratingMissingArea() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("offline-full-day-\(UUID().uuidString)")
