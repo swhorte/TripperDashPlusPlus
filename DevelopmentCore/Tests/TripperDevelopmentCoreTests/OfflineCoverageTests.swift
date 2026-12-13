@@ -58,3 +58,41 @@ extension OfflineCoverageTests {
         XCTAssertFalse(bad.contains(.init(latitude: -33, longitude: -55)))
     }
 }
+
+
+extension OfflineCoverageTests {
+    /// Exercise the real GPX parser and the offline region coverage planner together.
+    /// Track segments must remain separate even when adjacent endpoints overlap.
+    func testImportedGPXCoveragePreservesSegmentBoundariesAndGaps() throws {
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <gpx version="1.1" creator="coverage-test">
+          <trk><name>Two days</name>
+            <trkseg>
+              <trkpt lat="-34" lon="-58"/>
+              <trkpt lat="-33" lon="-57"/>
+            </trkseg>
+            <trkseg>
+              <trkpt lat="-33" lon="-57"/>
+              <trkpt lat="-32" lon="-56"/>
+            </trkseg>
+          </trk>
+        </gpx>
+        """
+        let imported = try ExactGPXImporter.parse(Data(xml.utf8))
+        XCTAssertEqual(imported.segmentCount, 2)
+        XCTAssertEqual(imported.pointCount, 4)
+
+        let region = OfflineRegion(id: "first-day", filename: "first-day.pmtiles",
+                                   minLatitude: -34, minLongitude: -58,
+                                   maxLatitude: -33, maxLongitude: -57)
+        let report = OfflineCoverageAnalyzer.analyze(imported, regions: [region])
+        XCTAssertEqual(report.totalPoints, 4)
+        XCTAssertEqual(report.coveredPoints, 3)
+        XCTAssertEqual(report.gaps.count, 1)
+        XCTAssertEqual(report.gaps[0].segmentIndex, 1)
+        XCTAssertEqual(report.gaps[0].firstPointIndex, 1)
+        XCTAssertEqual(report.gaps[0].lastPointIndex, 1)
+        XCTAssertFalse(report.hasCompletePointCoverage)
+    }
+}
