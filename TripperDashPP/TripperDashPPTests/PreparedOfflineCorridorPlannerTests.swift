@@ -19,6 +19,17 @@ struct PreparedOfflineCorridorPlannerTests {
         CLLocationCoordinate2D(latitude: lat, longitude: lon)
     }
 
+    @Test func ridingCacheDefaultsToStandardAndRequiresExplicitLicensedSource() {
+        let standard = RouteTileCache(style: .light)
+        #expect(standard.preparedSource == .standard)
+        let licensed = RouteTileCache(style: .light, preparedSource: .thunderforestOutdoors)
+        #expect(licensed.preparedSource == .thunderforestOutdoors)
+        #expect(licensed.preparedSource.namespace == ThunderforestOfflineDownloader.namespace)
+        // Separate cache instances prevent provider bitmaps from sharing
+        // the index-keyed in-memory composite cache.
+        #expect(standard !== licensed)
+    }
+
     @Test func emptyRouteDoesNotReportReady() async throws {
         #expect(throws: PreparedOfflineCorridorError.self) {
             try PreparedOfflineCorridorPlanner.requiredTiles(
