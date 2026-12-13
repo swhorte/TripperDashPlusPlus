@@ -31,20 +31,13 @@ enum PreparedOfflineCorridorPlanner {
         zoomLevels: [Int] = [13, 15, 16],
         bufferMeters: Double = 1_500
     ) throws -> [PreparedTileKey] {
-        let coordinates = route.points.map(\.coordinate)
-        let segments: [[CLLocationCoordinate2D]]
-        if let starts = route.trackSegmentStarts, !starts.isEmpty {
-            // Reject inconsistent boundaries rather than silently planning
-            // across a malformed segment break.
-            guard starts.first == 0,
-                  starts.allSatisfy({ $0 >= 0 && $0 < coordinates.count }),
-                  zip(starts, starts.dropFirst()).allSatisfy({ $0.0 < $0.1 })
-            else { throw PreparedOfflineCorridorError.invalidInput }
-            let ends = Array(starts.dropFirst()) + [coordinates.count]
-            segments = zip(starts, ends).map { Array(coordinates[$0.0..<$0.1]) }
-        } else {
-            segments = [coordinates]
+        // Only recorded tracks are eligible for exact GPX corridor preparation.
+        // Reuse SavedRoute's validated segment reconstruction so malformed
+        // boundaries fail closed and no corridor spans a recording gap.
+        guard let recordedSegments = route.recordedTrackSegments else {
+            throw PreparedOfflineCorridorError.invalidInput
         }
+        let segments = recordedSegments.map { $0.map(\.coordinate) }
         return try requiredTiles(segments: segments, namespace: namespace,
                                  zoomLevels: zoomLevels, bufferMeters: bufferMeters)
     }
