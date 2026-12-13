@@ -747,6 +747,11 @@ final class RouteTileCache {
     ///     bitmaps (same failure shape as the reorder bug in Pitfall #2).
     let style: MapStyle
 
+    /// Immutable per-cache tile source. Standard is the default; a licensed
+    /// prepared source is explicitly selected when constructing a fresh cache.
+    /// Never mix provider bitmaps in the index-keyed in-memory image cache.
+    let preparedSource: OSMTileFetcher.PreparedSource
+
     /// OSM zoom level for THIS layer's composites. Defaults to the base
     /// z=15; the coarse overview layer uses a lower z (wider area per
     /// tile) and the fine layer a higher z (sharper close-in). Instance
@@ -786,6 +791,7 @@ final class RouteTileCache {
 
     init(
         style: MapStyle,
+        preparedSource: OSMTileFetcher.PreparedSource = .standard,
         zoom: Int = RouteTileCache.zoom,
         gridSide: Int = RouteTileCache.gridSide,
         bakeAheadMeters: CLLocationDistance = RouteTileCache.initialBakeAheadMeters,
@@ -794,6 +800,7 @@ final class RouteTileCache {
     ) {
         precondition(gridSide % 2 == 1, "gridSide must be ODD (Pitfall 11); got \(gridSide)")
         self.style = style
+        self.preparedSource = preparedSource
         self.zoom = zoom
         self.gridSide = gridSide
         self.bakeAheadMeters = bakeAheadMeters
@@ -1419,6 +1426,13 @@ final class RouteTileCache {
                     let absX = tlx + tx
                     let absY = tly + ty
                     group.addTask {
+                        // Licensed sources are strictly retained-only: never
+                        // consult OSM disk cache or make an OSM HTTP request.
+                        if preparedSource != .standard {
+                            let retained = await OSMTileFetcher.shared.retainedTile(
+                                source: preparedSource, z: z, x: absX, y: absY)
+                            return (tx, ty, retained)
+                        }
                         // Prepared maps are opt-in. The default path below is
                         // unchanged; retained tiles are read only when enabled.
                         // XYZ x wraps at the antimeridian; invalid y is skipped.
