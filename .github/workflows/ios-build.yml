@@ -30,7 +30,8 @@ on:
 jobs:
   build:
     name: xcodebuild test (iOS Simulator)
-    runs-on: macos-15
+    # Use Intel pool to bypass macOS ARM64 runner acquisition failures.
+    runs-on: macos-15-intel
     timeout-minutes: 30
 
     env:
