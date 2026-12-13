@@ -12,6 +12,7 @@
 //
 
 import Foundation
+import ImageIO
 
 /// Canonical XYZ address. The namespace must identify the actual tile
 /// provider, not just the map's light/dark palette.
@@ -51,6 +52,7 @@ struct PreparedTileAudit: Sendable {
 enum PreparedTileStoreError: Error {
     case invalidKey
     case emptyData
+    case invalidImage
 }
 
 /// Application Support is not subject to the routine cache eviction policy.
@@ -81,22 +83,34 @@ actor PreparedOfflineTileStore {
             .appendingPathComponent("\(key.y).png")
     }
 
+    /// Check the format and dimensions before treating a retained file as
+    /// usable. An existing nonempty file is not necessarily a raster tile.
+    private static func isValidTile(_ data: Data) -> Bool {
+        guard data.count >= 24, data.count <= 2_000_000,
+              data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return false }
+        return width == 256 && height == 256
+    }
+
     func read(_ key: PreparedTileKey) -> Data? {
-        guard let url = try? fileURL(for: key) else { return nil }
-        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
+        guard let url = try? fileURL(for: key),
+              let data = try? Data(contentsOf: url),
+              Self.isValidTile(data) else { return nil }
         return data
     }
 
     func contains(_ key: PreparedTileKey) -> Bool {
-        guard let url = try? fileURL(for: key) else { return false }
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let size = attributes[.size] as? NSNumber else { return false }
-        return size.int64Value > 0
+        read(key) != nil
     }
 
-    /// Caller must validate provider licensing and image bytes before write.
+    /// Caller must validate provider licensing; tile bytes are checked here.
     func store(_ data: Data, for key: PreparedTileKey) throws {
         guard !data.isEmpty else { throw PreparedTileStoreError.emptyData }
+        guard Self.isValidTile(data) else { throw PreparedTileStoreError.invalidImage }
         var url = try fileURL(for: key)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
