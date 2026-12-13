@@ -83,12 +83,15 @@ actor PreparedOfflineTileStore {
 
     func read(_ key: PreparedTileKey) -> Data? {
         guard let url = try? fileURL(for: key) else { return nil }
-        return try? Data(contentsOf: url)
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
+        return data
     }
 
     func contains(_ key: PreparedTileKey) -> Bool {
         guard let url = try? fileURL(for: key) else { return false }
-        return FileManager.default.fileExists(atPath: url.path)
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attributes[.size] as? NSNumber else { return false }
+        return size.int64Value > 0
     }
 
     /// Caller must validate provider licensing and image bytes before write.
