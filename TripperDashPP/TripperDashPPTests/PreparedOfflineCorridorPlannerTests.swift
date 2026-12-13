@@ -162,6 +162,16 @@ struct PreparedOfflineCorridorPlannerTests {
         let count = try await store.retainedTileCount(
             namespace: namespace, bounds: bounds, zoomLevels: [13])
         #expect(count == 1)
+        // A damaged file at a valid XYZ address must not inflate full-day coverage.
+        let centerFile = folder.appendingPathComponent("\(namespace)/13/4096/4096.png")
+        try Data([1, 2, 3]).write(to: centerFile, options: .atomic)
+        let damagedCount = try await store.retainedTileCount(
+            namespace: namespace, bounds: bounds, zoomLevels: [13])
+        #expect(damagedCount == 0)
+        try await store.store(validTileData(), for: center)
+        let restoredCount = try await store.retainedTileCount(
+            namespace: namespace, bounds: bounds, zoomLevels: [13])
+        #expect(restoredCount == 1)
         let otherZoom = try await store.retainedTileCount(
             namespace: namespace, bounds: bounds, zoomLevels: [14])
         #expect(otherZoom == 0)
