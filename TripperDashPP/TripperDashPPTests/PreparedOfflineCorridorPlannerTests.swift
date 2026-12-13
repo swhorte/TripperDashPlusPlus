@@ -1,10 +1,19 @@
 import CoreLocation
 import Foundation
 import Testing
+import UIKit
 @testable import TripperDashPP
 
 struct PreparedOfflineCorridorPlannerTests {
     private let namespace = "testtiles"
+
+    private func validTileData() -> Data {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256))
+        return renderer.pngData { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 256, height: 256))
+        }
+    }
 
     private func point(_ lat: Double, _ lon: Double) -> CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: lat, longitude: lon)
@@ -83,14 +92,38 @@ struct PreparedOfflineCorridorPlannerTests {
         let initial = await store.audit(for: [second, first, second])
         #expect(initial.coverage.required == 2)
         #expect(initial.missingKeys == [first, second])
-        try await store.store(Data([1, 2, 3]), for: first)
+        try await store.store(validTileData(), for: first)
         let partial = await store.audit(for: [second, first, second])
         #expect(partial.coverage.present == 1)
         #expect(partial.missingKeys == [second])
-        try await store.store(Data([4, 5, 6]), for: second)
+        try await store.store(validTileData(), for: second)
         let final = await store.audit(for: [first, second])
         #expect(final.coverage.isComplete)
         #expect(final.missingKeys.isEmpty)
+    }
+
+    @Test func corruptedTileIsRejectedAndNotCountedAsCoverage() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("offline-corrupt-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PreparedOfflineTileStore(baseDirectory: folder)
+        let key = PreparedTileKey(namespace: namespace, z: 13, x: 2000, y: 3000)
+        do {
+            try await store.store(Data([1, 2, 3]), for: key)
+            Issue.record("Corrupt tile was accepted")
+        } catch PreparedTileStoreError.invalidImage {
+            // Expected: invalid image cannot be retained.
+        }
+        let file = folder.appendingPathComponent("\(namespace)/13/2000/3000.png")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: file)
+        #expect(await store.read(key) == nil)
+        let audit = await store.audit(for: [key])
+        #expect(audit.coverage.present == 0)
+        #expect(audit.missingKeys == [key])
+        try await store.store(validTileData(), for: key)
+        #expect((await store.audit(for: [key])).coverage.isComplete)
     }
 
     @Test func fullDayOverlapCountsRetainedTileWithoutEnumeratingMissingArea() async throws {
@@ -100,8 +133,8 @@ struct PreparedOfflineCorridorPlannerTests {
         let store = PreparedOfflineTileStore(baseDirectory: folder)
         let center = PreparedTileKey(namespace: namespace, z: 13, x: 4096, y: 4096)
         let outside = PreparedTileKey(namespace: namespace, z: 13, x: 1000, y: 1000)
-        try await store.store(Data([1]), for: center)
-        try await store.store(Data([2]), for: outside)
+        try await store.store(validTileData(), for: center)
+        try await store.store(validTileData(), for: outside)
         let bounds = OfflineMapBounds(south: -1, west: -1, north: 1, east: 1)
         let count = try await store.retainedTileCount(
             namespace: namespace, bounds: bounds, zoomLevels: [13])
@@ -118,12 +151,12 @@ struct PreparedOfflineCorridorPlannerTests {
         let store = PreparedOfflineTileStore(baseDirectory: folder)
         let first = PreparedTileKey(namespace: namespace, z: 13, x: 2000, y: 3000)
         let second = PreparedTileKey(namespace: namespace, z: 13, x: 2001, y: 3000)
-        try await store.store(Data([1, 2, 3]), for: first)
+        try await store.store(validTileData(), for: first)
         let estimate = await store.incrementalRasterEstimate(for: [first, second, second])
         #expect(estimate.missing == 1)
         #expect(estimate.minimumBytes == 15_000)
         #expect(estimate.maximumBytes == 60_000)
-        #expect(try await store.retainedBytes() == 3)
+        #expect(try await store.retainedBytes() == Int64(validTileData().count))
     }
 
     @Test func retainedTileCoverageReflectsActualFiles() async throws {
@@ -136,11 +169,11 @@ struct PreparedOfflineCorridorPlannerTests {
         let before = await store.coverage(for: [first, second, first])
         #expect(before.required == 2)
         #expect(before.present == 0)
-        try await store.store(Data([1, 2, 3]), for: first)
+        try await store.store(validTileData(), for: first)
         let partial = await store.coverage(for: [first, second])
         #expect(partial.present == 1)
         #expect(!partial.isComplete)
-        try await store.store(Data([4, 5, 6]), for: second)
+        try await store.store(validTileData(), for: second)
         let complete = await store.coverage(for: [first, second])
         #expect(complete.isComplete)
         try await store.removeAll()
@@ -196,7 +229,7 @@ struct PreparedOfflineCorridorPlannerTests {
         #expect(before.coverage.present == 0)
         #expect(!before.coverage.isComplete)
         for key in before.missingKeys {
-            try await store.store(Data([1]), for: key)
+            try await store.store(validTileData(), for: key)
         }
         let after = try await PreparedOfflineCorridorPlanner.audit(
             for: route, namespace: namespace, zoomLevels: [13],
