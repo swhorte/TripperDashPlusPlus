@@ -148,6 +148,17 @@ actor OSMTileFetcher {
         guard y >= 0 && y < n else { throw OSMTileFetchError.http(status: 400) }
         let xWrapped = ((x % n) + n) % n   // wrap negatives too
 
+        // Prefer explicitly retained, authorized raster tiles before any network
+        // request. The namespace must match the renderer's actual provider:
+        // never substitute a Thunderforest tile for an OSM Carto tile.
+        // Standard navigation remains the default, and an absent tile
+        // follows the existing online/cache path unchanged.
+        let preparedKey = PreparedTileKey(namespace: style.tileCacheNamespace,
+                                          z: z, x: xWrapped, y: y)
+        if let retained = await PreparedOfflineTileStore.shared.read(preparedKey) {
+            return retained
+        }
+
         // Dedupe / in-flight key is namespaced by the TILE cache
         // namespace (the provider), not the palette. Light and dark share
         // one OSM source (dark is a composite-time recolour), so a light
