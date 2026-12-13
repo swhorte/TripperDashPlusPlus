@@ -193,7 +193,7 @@ actor PreparedOfflineTileStore {
             guard let z = Int(zString), zoomLevels.contains(z),
                   let x = Int(xString), let y = Int(yString) else { continue }
             let key = PreparedTileKey(namespace: namespace, z: z, x: x, y: y)
-            guard key.isValid else { continue }
+            guard key.isValid, contains(key) else { continue }
             let tileWest = longitude(x, zoom: z)
             let tileEast = longitude(x + 1, zoom: z)
             let tileNorth = latitude(y, zoom: z)
