@@ -619,6 +619,7 @@ final class MapViewSource: NSObject, FrameSource {
         let coord = lastFix?.coordinate
         let coarse = RouteTileCache(
             style: style,
+            preparedSource: routeTileCache?.preparedSource ?? .standard,
             zoom: MapViewSource.coarseLayerZoom,
             gridSide: 7,
             bakeAheadMeters: 3000,
@@ -654,6 +655,7 @@ final class MapViewSource: NSObject, FrameSource {
         let style = currentStyle
         let fine = RouteTileCache(
             style: style,
+            preparedSource: routeTileCache?.preparedSource ?? .standard,
             zoom: MapViewSource.fineLayerZoom,
             gridSide: 7,
             bakeAheadMeters: 2000,
@@ -4460,8 +4462,10 @@ extension MapViewSource {
         // only once re-baked (seconds), and z=16 / z=13 follow, so the
         // palettes never mix.
         let style = routeTileCache?.style ?? currentStyle
-        if cache?.style != style {
-            cache = RouteTileCache(style: style, zoom: zoom, gridSide: Self.positionGridSide)
+        if cache?.style != style || cache?.preparedSource != (routeTileCache?.preparedSource ?? .standard) {
+            cache = RouteTileCache(style: style,
+                                   preparedSource: routeTileCache?.preparedSource ?? .standard,
+                                   zoom: zoom, gridSide: Self.positionGridSide)
             bakedAt = nil                            // bake the new palette at once
         }
         guard let cache else { return nil }
