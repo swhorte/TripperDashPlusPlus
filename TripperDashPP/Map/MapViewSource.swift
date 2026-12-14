@@ -737,7 +737,8 @@ final class MapViewSource: NSObject, FrameSource {
         // Swapped in once baked: the old tile stays up meanwhile, never the
         // vector frame.
         if currentRoute == nil, let old = routeTileCache, old.tiles.isEmpty, old.style != style {
-            let fresh = RouteTileCache(style: style)
+            let fresh = RouteTileCache(style: style,
+                                       preparedSource: old.preparedSource)
             Task { @MainActor in
                 if let c = lastFix?.coordinate { await fresh.ensurePositionFallback(near: c) }
                 guard currentStyle == style, currentRoute == nil, routeTileCache === old,
@@ -774,6 +775,7 @@ final class MapViewSource: NSObject, FrameSource {
         // encode; off the main actor) — and with Auto it runs the moment the rider unlocks
         // the phone mid-ride. The rolling `extend(near:)` tops up the rest.
         let fresh = RouteTileCache(style: style,
+                                   preparedSource: routeTileCache?.preparedSource ?? .standard,
                                    bakeAheadMeters: Self.rerouteBakeAheadMeters)
         await fresh.prerender(route: route, around: coord) { _ in }
         // Re-check: a newer style switch may have landed during the bake,
@@ -943,6 +945,7 @@ final class MapViewSource: NSObject, FrameSource {
         // possibly km behind the rider (a reroute starts at the rider, so
         // there it's the same window).
         let fresh = RouteTileCache(style: currentStyle,
+                                   preparedSource: routeTileCache?.preparedSource ?? .standard,
                                    bakeAheadMeters: Self.rerouteBakeAheadMeters)
         if let coord = lastFix?.coordinate {
             await fresh.prerender(route: route, around: coord) { _ in }
