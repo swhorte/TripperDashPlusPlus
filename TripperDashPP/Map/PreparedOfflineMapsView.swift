@@ -308,10 +308,12 @@ struct PreparedOfflineMapsView: View {
             .onChange(of: travelDistanceKilometers) { _, _ in
                 travelDayBoundsDescription = nil
                 travelDayPreviewBounds = nil
+                fullDayRetainedTiles = nil
             }
             .onChange(of: travelBufferKilometers) { _, _ in
                 travelDayBoundsDescription = nil
                 travelDayPreviewBounds = nil
+                fullDayRetainedTiles = nil
             }
         }
     }
