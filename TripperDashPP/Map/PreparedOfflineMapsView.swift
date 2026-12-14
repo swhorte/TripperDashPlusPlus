@@ -340,6 +340,8 @@ struct PreparedOfflineMapsView: View {
                 format: "Geographic envelope: S %.4f°, W %.4f°, N %.4f°, E %.4f°.",
                 bounds.south, bounds.west, bounds.north, bounds.east)
         } catch {
+            travelDayPreviewBounds = nil
+            fullDayRetainedTiles = nil
             travelDayBoundsDescription = "Unable to preview area: \(error.localizedDescription)"
         }
     }
