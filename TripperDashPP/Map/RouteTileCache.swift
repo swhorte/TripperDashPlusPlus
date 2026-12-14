@@ -1008,7 +1008,7 @@ final class RouteTileCache {
         let total = indices.count
         var completed = 0
         // Sendable snapshots for the off-main children (no `self` in them).
-        let z = zoom, g = gridSide, style = self.style
+        let z = zoom, g = gridSide, style = self.style, source = preparedSource
 
         await withTaskGroup(of: (Int, RouteTile?).self) { group in
             var nextSlot = 0
@@ -1018,7 +1018,7 @@ final class RouteTileCache {
                 nextSlot += 1
                 let center = allAnchors[i].coord
                 group.addTask {
-                    let tile = await RouteTileCache.composite(center: center, zoom: z, gridSide: g, style: style)?.tile
+                    let tile = await RouteTileCache.composite(center: center, zoom: z, gridSide: g, style: style, preparedSource: source)?.tile
                     return (i, tile)
                 }
             }
@@ -1046,7 +1046,7 @@ final class RouteTileCache {
                     // cheap insurance.
                     await Task.yield()
                     group.addTask {
-                        let tile = await RouteTileCache.composite(center: center, zoom: z, gridSide: g, style: style)?.tile
+                        let tile = await RouteTileCache.composite(center: center, zoom: z, gridSide: g, style: style, preparedSource: source)?.tile
                         return (i, tile)
                     }
                 }
@@ -1276,7 +1276,7 @@ final class RouteTileCache {
         // as decoded instead of encoded here and decoded again per frame.
         // Urgent: this tile is what the dash shows now; it goes ahead of
         // any corridor look-ahead queued for the network and the stitch.
-        let baked = await Self.composite(center: coord, zoom: zoom, gridSide: gridSide, style: style,
+        let baked = await Self.composite(center: coord, zoom: zoom, gridSide: gridSide, style: style, preparedSource: preparedSource,
                                          png: false, urgent: true)
         if let baked = baked {
             positionFallbackTile = baked.tile
@@ -1400,6 +1400,7 @@ final class RouteTileCache {
         zoom z: Int,
         gridSide: Int,
         style: MapStyle,
+        preparedSource: OSMTileFetcher.PreparedSource = .standard,
         png: Bool = true,
         urgent: Bool = false
     ) async -> (tile: RouteTile, image: CompositeImage)? {
