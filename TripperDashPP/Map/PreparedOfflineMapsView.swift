@@ -94,7 +94,11 @@ struct PreparedOfflineMapsView: View {
                 }
                 Section("Map source") {
                     Toggle("Thunderforest Outdoors (licensed offline)", isOn: $useThunderforest)
-                        .onChange(of: useThunderforest) { _, _ in audit = nil }
+                        .onChange(of: useThunderforest) { _, _ in
+                            audit = nil
+                            incrementalCorridorBytes = nil
+                            importMessage = nil
+                        }
                     if useThunderforest {
                         SecureField("Thunderforest API key", text: $thunderforestKey)
                             .textInputAutocapitalization(.never)
@@ -116,6 +120,10 @@ struct PreparedOfflineMapsView: View {
                         Text("Full travel day").tag(1)
                     }
                     .pickerStyle(.segmented)
+                    .onChange(of: selectedPreparationMode) { _, _ in
+                        audit = nil
+                        incrementalCorridorBytes = nil
+                    }
                     if selectedPreparationMode == 1 {
                         HStack {
                             Text("Expected travel distance")
@@ -197,6 +205,10 @@ struct PreparedOfflineMapsView: View {
                         Text("1.5 km each side").tag(1_500.0)
                         Text("3 km each side").tag(3_000.0)
                     }
+                    .onChange(of: bufferMeters) { _, _ in
+                        audit = nil
+                        incrementalCorridorBytes = nil
+                    }
                     }
                     ForEach(zoomOptions, id: \.self) { zoom in
                         Toggle("Map detail level \(zoom)", isOn: Binding(
@@ -205,6 +217,7 @@ struct PreparedOfflineMapsView: View {
                                 if enabled { selectedZooms.insert(zoom) }
                                 else { selectedZooms.remove(zoom) }
                                 audit = nil
+                                incrementalCorridorBytes = nil
                             }))
                     }
                 }
