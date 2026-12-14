@@ -29,6 +29,7 @@ struct PreparedOfflineMapsView: View {
     @State private var showPackagePicker = false
     @State private var packageRightsConfirmed = false
     @State private var importMessage: String?
+    @AppStorage("offline.preferredLicensedMapSource") private var preferredLicensedMapSource = false
     @State private var useThunderforest = false
     @State private var thunderforestKey = ""
     @State private var paidPlanConfirmed = false
@@ -110,7 +111,8 @@ struct PreparedOfflineMapsView: View {
                         }
                         .disabled(isChecking || !paidPlanConfirmed || thunderforestKey.count != 32 || selectedZooms.isEmpty || selectedPreparationMode != 0)
                         if !downloadProgress.isEmpty { Text(downloadProgress).font(.footnote) }
-                        Text("Thunderforest Outdoors tiles are retained separately from Standard OSM maps. This option does not switch the riding renderer yet.")
+                        Toggle("Prefer retained licensed tiles for future rides", isOn: $preferredLicensedMapSource)
+                        Text("This preference is saved, but the riding renderer is not connected to it yet. Standard OSM remains the active default until that integration is validated.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
