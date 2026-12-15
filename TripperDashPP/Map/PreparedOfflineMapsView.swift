@@ -112,7 +112,7 @@ struct PreparedOfflineMapsView: View {
                         .disabled(isChecking || !paidPlanConfirmed || thunderforestKey.count != 32 || selectedZooms.isEmpty || selectedPreparationMode != 0)
                         if !downloadProgress.isEmpty { Text(downloadProgress).font(.footnote) }
                         Toggle("Prefer retained licensed tiles for future rides", isOn: $preferredLicensedMapSource)
-                        Text("This preference is saved, but the riding renderer is not connected to it yet. Standard OSM remains the active default until that integration is validated.")
+                        Text("Future rides use retained Thunderforest tiles only when this is enabled. Missing licensed tiles are not downloaded or replaced with OSM tiles. Turn this off to use Standard navigation maps.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
