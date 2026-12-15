@@ -112,10 +112,10 @@ nonisolated final class CompositeImage: @unchecked Sendable {
 
 /// Decoded 256² source tiles shared by every composite build, so the
 /// overlapping composites of one corridor (each z=15 tile sits in ~8 of
-/// them) decode it once instead of once per composite. Keyed by (z, x, y)
-/// only: raw tiles are palette-independent — the dark recolour runs on the
-/// whole stitched bitmap afterwards (`composite` → `stitch`), and both
-/// palettes share one disk namespace (`MapStyle.tileCacheNamespace`).
+/// them) decode it once instead of once per composite. Keyed by provider
+/// namespace and (z, x, y): palettes of the SAME provider share decoded
+/// tiles, but OSM Carto and licensed offline providers never share pixels.
+/// Dark recolouring runs on the stitched bitmap afterwards.
 /// NSCache is thread-safe; the composites that use it run off the main
 /// actor, several at a time.
 nonisolated final class DecodedTileCache: @unchecked Sendable {
@@ -131,12 +131,12 @@ nonisolated final class DecodedTileCache: @unchecked Sendable {
         cache.totalCostLimit = Self.maxTiles * WebMercator.tilePixels * WebMercator.tilePixels * 4
     }
 
-    func image(z: Int, x: Int, y: Int) -> CGImage? {
-        cache.object(forKey: Self.key(z: z, x: x, y: y))
+    func image(namespace: String, z: Int, x: Int, y: Int) -> CGImage? {
+        cache.object(forKey: Self.key(namespace: namespace, z: z, x: x, y: y))
     }
 
-    func insert(_ image: CGImage, z: Int, x: Int, y: Int) {
-        cache.setObject(image, forKey: Self.key(z: z, x: x, y: y), cost: image.bytesPerRow * image.height)
+    func insert(_ image: CGImage, namespace: String, z: Int, x: Int, y: Int) {
+        cache.setObject(image, forKey: Self.key(namespace: namespace, z: z, x: x, y: y), cost: image.bytesPerRow * image.height)
     }
 
     /// Decode PNG bytes now (not lazily at draw time), so the cached
@@ -147,8 +147,8 @@ nonisolated final class DecodedTileCache: @unchecked Sendable {
         return CGImageSourceCreateImageAtIndex(src, 0, options)
     }
 
-    private static func key(z: Int, x: Int, y: Int) -> NSString {
-        "\(z)/\(x)/\(y)" as NSString
+    private static func key(namespace: String, z: Int, x: Int, y: Int) -> NSString {
+        "\(namespace)/\(z)/\(x)/\(y)" as NSString
     }
 }
 
@@ -1574,11 +1574,11 @@ final class RouteTileCache {
             let absX = tlx + entry.tx
             let absY = tly + entry.ty
             let cgImg: CGImage
-            if let hit = DecodedTileCache.shared.image(z: z, x: absX, y: absY) {
+            if let hit = DecodedTileCache.shared.image(namespace: style.tileCacheNamespace, z: z, x: absX, y: absY) {
                 cgImg = hit
             } else {
                 guard let decoded = DecodedTileCache.decode(data) else { continue }
-                DecodedTileCache.shared.insert(decoded, z: z, x: absX, y: absY)
+                DecodedTileCache.shared.insert(decoded, namespace: style.tileCacheNamespace, z: z, x: absX, y: absY)
                 cgImg = decoded
             }
             let x = paintOffsetX + Double(entry.tx * WebMercator.tilePixels)
