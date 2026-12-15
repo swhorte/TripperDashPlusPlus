@@ -1387,7 +1387,13 @@ struct MapPickerView: View {
         // renderer, and installing this cache would put the OLD route's
         // tiles back under the rider.
         guard status.mapViewSource.isCurrentRoute(route) else { return }
-        let cache = RouteTileCache(style: status.mapViewSource.currentStyle)
+        // The licensed provider is strictly opt-in and retained-only. A missing
+        // tile never triggers an OSM network fallback in this mode.
+        let preparedSource: OSMTileFetcher.PreparedSource =
+            UserDefaults.standard.bool(forKey: "offline.preferredLicensedMapSource")
+            ? .thunderforestOutdoors : .standard
+        let cache = RouteTileCache(style: status.mapViewSource.currentStyle,
+                                   preparedSource: preparedSource)
         status.mapViewSource.setTileCache(cache, buildLayers: false)
         // No progress UI: the dash already shows the map (rescue tile) and
         // the bake finishes in the background; the rider can ride off.
