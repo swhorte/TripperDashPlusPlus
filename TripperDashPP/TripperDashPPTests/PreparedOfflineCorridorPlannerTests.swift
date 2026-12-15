@@ -319,6 +319,62 @@ struct PreparedOfflineCorridorPlannerTests {
         #expect(after.missingKeys.isEmpty)
     }
 
+    @Test func importedGPXRetainedCoverageRequiresMatchingRidingProvider() async throws {
+        let gpx = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <gpx version="1.1" creator="integration-test">
+          <trk><trkseg>
+            <trkpt lat="-34.900" lon="-54.950"/>
+            <trkpt lat="-34.901" lon="-54.949"/>
+          </trkseg></trk>
+        </gpx>
+        """
+        let imported = try GPXImporter.importRoute(from: Data(gpx.utf8),
+                                                   filename: "licensed-ride.gpx")
+        let licensedNamespace = ThunderforestOfflineDownloader.namespace
+        let required = try PreparedOfflineCorridorPlanner.requiredTiles(
+            for: imported, namespace: licensedNamespace,
+            zoomLevels: [13], bufferMeters: 0)
+        #expect(!required.isEmpty)
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gpx-provider-integration-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PreparedOfflineTileStore(baseDirectory: folder)
+        let initial = await store.audit(for: required)
+        #expect(initial.coverage.present == 0)
+        #expect(!initial.coverage.isComplete)
+
+        // Retaining only part of the imported corridor must not claim readiness.
+        let first = try #require(required.first)
+        try await store.store(validTileData(), for: first)
+        let partial = await store.audit(for: required)
+        #expect(partial.coverage.present == 1)
+        #expect(partial.missingKeys.count == required.count - 1)
+
+        // A Standard ride must never interpret licensed imagery as OSM.
+        let standard = RouteTileCache(style: .light)
+        let licensed = RouteTileCache(style: .light,
+                                      preparedSource: .thunderforestOutdoors)
+        #expect(standard.preparedSource == .standard)
+        #expect(standard.preparedSource.namespace == nil)
+        #expect(licensed.preparedSource.namespace == licensedNamespace)
+        let osmKeys = required.map {
+            PreparedTileKey(namespace: "osm", z: $0.z, x: $0.x, y: $0.y)
+        }
+        #expect((await store.audit(for: osmKeys)).coverage.present == 0)
+
+        for key in partial.missingKeys {
+            try await store.store(validTileData(), for: key)
+        }
+        let complete = try await PreparedOfflineCorridorPlanner.audit(
+            for: imported, namespace: licensedNamespace, zoomLevels: [13],
+            bufferMeters: 0, store: store)
+        #expect(complete.coverage.isComplete)
+        #expect(complete.missingKeys.isEmpty)
+        #expect((await store.audit(for: osmKeys)).coverage.present == 0)
+    }
+
+
 }
 
  
