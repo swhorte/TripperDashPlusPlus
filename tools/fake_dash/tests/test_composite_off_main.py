@@ -55,19 +55,20 @@ def test_composite_callees_are_nonisolated():
 
 def test_stitch_uses_shared_decoded_tile_cache_keyed_without_style():
     """Neighbouring composites share most source tiles; decode each once.
-    The key is (z, x, y) only — the dark recolour runs on the whole stitched
-    bitmap afterwards, so a raw decoded tile is palette-independent."""
+    The key includes the tile-provider namespace to prevent cross-provider
+    contamination, but excludes palette style so raw tiles remain reusable."""
     src = _src("Map/RouteTileCache.swift")
     assert "nonisolated final class DecodedTileCache: @unchecked Sendable {" in src
     cls = decl_body(src, "nonisolated final class DecodedTileCache")
     assert "static let maxTiles = 64" in cls
-    assert "func image(z: Int, x: Int, y: Int) -> CGImage?" in cls
+    assert "func image(namespace: String, z: Int, x: Int, y: Int) -> CGImage?" in cls
+    assert "func insert(_ image: CGImage, namespace: String, z: Int, x: Int, y: Int)" in cls
     assert "style" not in cls
     stitch = decl_body(src, STITCH)
-    lookup = stitch.index("DecodedTileCache.shared.image(z: z, x: absX, y: absY)")
+    lookup = stitch.index("DecodedTileCache.shared.image(namespace: style.tileCacheNamespace, z: z, x: absX, y: absY)")
     recolour = stitch.index("(style.colorTransform ?? TileColorTransform.contrast).applyInPlace(to: ctx)")
     assert lookup < recolour
-    assert "DecodedTileCache.shared.insert(decoded, z: z, x: absX, y: absY)" in stitch
+    assert "DecodedTileCache.shared.insert(decoded, namespace: style.tileCacheNamespace, z: z, x: absX, y: absY)" in stitch
 
 
 def test_stitch_is_whole_pixel_and_finishes_in_order():
