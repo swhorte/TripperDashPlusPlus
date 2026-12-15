@@ -30,6 +30,25 @@ struct PreparedOfflineCorridorPlannerTests {
         #expect(standard !== licensed)
     }
 
+    @Test func decodedTileCacheIsolatedByProviderButSharedAcrossPalettes() throws {
+        let cache = DecodedTileCache()
+        let png = validTileData()
+        let image = try #require(DecodedTileCache.decode(png))
+        cache.insert(image, namespace: "osm", z: 13, x: 2000, y: 3000)
+        #expect(cache.image(namespace: "osm", z: 13, x: 2000, y: 3000) != nil)
+        #expect(cache.image(namespace: ThunderforestOfflineDownloader.namespace,
+                            z: 13, x: 2000, y: 3000) == nil)
+        // Palette is intentionally not part of the key: light and dark
+        // use the same OSM source pixels before composite recolouring.
+        let licensed = try #require(DecodedTileCache.decode(png))
+        cache.insert(licensed, namespace: ThunderforestOfflineDownloader.namespace,
+                     z: 13, x: 2000, y: 3000)
+        #expect(cache.image(namespace: "osm", z: 13, x: 2000, y: 3000) != nil)
+        #expect(cache.image(namespace: ThunderforestOfflineDownloader.namespace,
+                            z: 13, x: 2000, y: 3000) != nil)
+        #expect(cache.image(namespace: "osm", z: 13, x: 2000, y: 3001) == nil)
+    }
+
     @Test func emptyRouteDoesNotReportReady() async throws {
         #expect(throws: PreparedOfflineCorridorError.self) {
             try PreparedOfflineCorridorPlanner.requiredTiles(
