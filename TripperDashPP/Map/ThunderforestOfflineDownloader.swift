@@ -32,10 +32,13 @@ actor ThunderforestOfflineDownloader {
         guard apiKey.count == 32,
               apiKey.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) })
         else { throw ThunderforestOfflineError.invalidAPIKey }
-        let missing = await store.audit(for: required).missingKeys
-        guard missing.allSatisfy({ $0.namespace == Self.namespace }) else {
+        // Validate the entire request before auditing retained files. Checking
+        // only missing tiles would silently accept foreign-provider addresses
+        // when those tiles happened to be present in the local store.
+        guard required.allSatisfy({ $0.isValid && $0.namespace == Self.namespace }) else {
             throw PreparedTileStoreError.invalidKey
         }
+        let missing = await store.audit(for: required).missingKeys
         var completed = 0
         for key in missing {
             try Task.checkCancellation()
