@@ -40,3 +40,19 @@ This document records the acceptance criteria for the offline-navigation workstr
 - Do not assume Apple MapKit directions or live traffic work offline.
 - Do not claim a simulator success proves physical-device GPS, TFT streaming, or background execution.
 - Keep Cardo/audio integration outside this milestone.
+
+## CI and integration checkpoint — 2026-12-16
+
+- Branch head `987323a51c6bd247a981e76848d5abe2276bf2cb` adds imported-GPX/provider-isolation regression coverage. Development Core Swift Tests [49568572006](https://github.com/swhorte/TripperDashPlusPlus/actions/runs/49568572006) and fake_dash CI [49568571905](https://github.com/swhorte/TripperDashPlusPlus/actions/runs/49568571905) passed.
+- Current-head iOS Simulator [49568558677](https://github.com/swhorte/TripperDashPlusPlus/actions/runs/49568558677) finished unsuccessfully: latest simulator job was cancelled without executing steps. Earlier successful [49512529252](https://github.com/swhorte/TripperDashPlusPlus/actions/runs/49512529252) belongs to parent commit `7e0c1d8`, **not** this head. Do not label current-head iOS validation clean.
+- `PreparedOfflineCorridorPlanner.requiredTiles(for:)` already adapts `SavedRoute.recordedTrackSegments`, preserves GPX segment breaks, and caps plans at 100,000 tiles. `audit(for:)` checks the actual retained tile store. This is implemented planning, not proof of disconnected navigation.
+- `PreparedOfflineTileStore` uses Application Support, validates PNG data and isolates provider namespaces. `OSMTileFetcher` already consults the retained store for its matching style namespace before ordinary fetches. Its explicitly licensed Thunderforest lookup is retained-only. Confirm the renderer's selected source and attribution in a simulator and on device before declaring end-to-end support.
+- `PreparedOfflineMapsView` exposes corridor audits, storage estimates, travel-day previews, and a licensed-provider download path. Standard remains the default. Never add bulk-download requests to `tile.openstreetmap.org`.
+
+### Next safe validation gates
+
+1. Obtain one **executed** simulator test at the current branch head; distinguish runner acquisition/cancellation from compilation or test failures. Avoid repeated identical retries while runner acquisition is failing.
+2. Verify the selected licensed source reaches actual compositing/rendering rather than only the tile fetcher's retained-only API; check missing-tile behavior, attribution, palette, and source isolation. Add focused tests before altering renderer selection.
+3. Test import-to-audit with separated GPX segments, overlaps, dateline wrapping, malformed bounds, and corrupt/missing retained PNGs; audit must never imply a complete pack when a tile is invalid.
+4. Validate storage allowance and licensed download authorization before any fetch; preserve Standard defaults and OSM bulk-download restrictions.
+5. Only after clean simulator CI, validate locked-phone streaming and offline TFT behavior on a stationary physical setup, then TestFlight distribution/signing.
