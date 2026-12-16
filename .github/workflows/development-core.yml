@@ -1,0 +1,21 @@
+name: Development Core Swift Tests
+on:
+  push:
+    branches: [feature/offline-gpx-navigation]
+  pull_request:
+    paths:
+      - 'DevelopmentCore/**'
+      - '.github/workflows/development-core.yml'
+concurrency:
+  group: development-core-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    # This Foundation-only Swift package runs on Linux; reserve scarce macOS
+    # runners for the UIKit/MapKit iOS simulator workflow.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift package tests
+        run: cd DevelopmentCore && swift test

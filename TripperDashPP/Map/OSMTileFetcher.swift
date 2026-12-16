@@ -133,6 +133,33 @@ actor OSMTileFetcher {
     /// two HTTP requests. Network-efficient AND nicer to OSM.org.
     private var inFlightTasks: [String: Task<Data, Error>] = [:]
 
+    /// Explicitly selected source for prepared tiles. Standard remains the
+    /// default and never consumes a different provider's retained imagery.
+    /// Thunderforest is retained-only: a missing tile fails closed rather
+    /// than falling back to OSM Carto with mismatched attribution.
+    enum PreparedSource: Sendable {
+        case standard
+        case thunderforestOutdoors
+
+        var namespace: String? {
+            switch self {
+            case .standard: nil
+            case .thunderforestOutdoors: ThunderforestOfflineDownloader.namespace
+            }
+        }
+    }
+
+    /// Retained-only lookup for an explicitly selected licensed provider.
+    /// This does not initiate any network request or change Standard mode.
+    func retainedTile(source: PreparedSource, z: Int, x: Int, y: Int) async -> Data? {
+        guard let namespace = source.namespace, (0...22).contains(z) else { return nil }
+        let n = 1 << z
+        guard (0..<n).contains(y) else { return nil }
+        let wrappedX = ((x % n) + n) % n
+        return await PreparedOfflineTileStore.shared.read(
+            PreparedTileKey(namespace: namespace, z: z, x: wrappedX, y: y))
+    }
+
     /// Fetch the PNG bytes for tile (z, x, y) in the given `style`.
     /// Returns the raw PNG data — caller is responsible for caching to
     /// disk (via TileDiskCache, keyed by the same style) and decoding to
@@ -144,9 +171,23 @@ actor OSMTileFetcher {
         // Sanity-clamp y to valid range (Web Mercator). x wraps around
         // the antimeridian but we don't expect any real-world route
         // to hit longitude ±180 within the lateral buffer.
+        // Reject invalid zoom before shifting: a negative or oversized z can
+        // trap before the y-range check, especially with imported GPX plans.
+        guard (0...22).contains(z) else { throw OSMTileFetchError.http(status: 400) }
         let n = 1 << z
         guard y >= 0 && y < n else { throw OSMTileFetchError.http(status: 400) }
         let xWrapped = ((x % n) + n) % n   // wrap negatives too
+
+        // Prefer explicitly retained, authorized raster tiles before any network
+        // request. The namespace must match the renderer's actual provider:
+        // never substitute a Thunderforest tile for an OSM Carto tile.
+        // Standard navigation remains the default, and an absent tile
+        // follows the existing online/cache path unchanged.
+        let preparedKey = PreparedTileKey(namespace: style.tileCacheNamespace,
+                                          z: z, x: xWrapped, y: y)
+        if let retained = await PreparedOfflineTileStore.shared.read(preparedKey) {
+            return retained
+        }
 
         // Dedupe / in-flight key is namespaced by the TILE cache
         // namespace (the provider), not the palette. Light and dark share

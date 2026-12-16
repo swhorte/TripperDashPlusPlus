@@ -112,10 +112,10 @@ nonisolated final class CompositeImage: @unchecked Sendable {
 
 /// Decoded 256² source tiles shared by every composite build, so the
 /// overlapping composites of one corridor (each z=15 tile sits in ~8 of
-/// them) decode it once instead of once per composite. Keyed by (z, x, y)
-/// only: raw tiles are palette-independent — the dark recolour runs on the
-/// whole stitched bitmap afterwards (`composite` → `stitch`), and both
-/// palettes share one disk namespace (`MapStyle.tileCacheNamespace`).
+/// them) decode it once instead of once per composite. Keyed by provider
+/// namespace and (z, x, y): palettes of the SAME provider share decoded
+/// tiles, but OSM Carto and licensed offline providers never share pixels.
+/// Dark recolouring runs on the stitched bitmap afterwards.
 /// NSCache is thread-safe; the composites that use it run off the main
 /// actor, several at a time.
 nonisolated final class DecodedTileCache: @unchecked Sendable {
@@ -131,12 +131,12 @@ nonisolated final class DecodedTileCache: @unchecked Sendable {
         cache.totalCostLimit = Self.maxTiles * WebMercator.tilePixels * WebMercator.tilePixels * 4
     }
 
-    func image(z: Int, x: Int, y: Int) -> CGImage? {
-        cache.object(forKey: Self.key(z: z, x: x, y: y))
+    func image(namespace: String, z: Int, x: Int, y: Int) -> CGImage? {
+        cache.object(forKey: Self.key(namespace: namespace, z: z, x: x, y: y))
     }
 
-    func insert(_ image: CGImage, z: Int, x: Int, y: Int) {
-        cache.setObject(image, forKey: Self.key(z: z, x: x, y: y), cost: image.bytesPerRow * image.height)
+    func insert(_ image: CGImage, namespace: String, z: Int, x: Int, y: Int) {
+        cache.setObject(image, forKey: Self.key(namespace: namespace, z: z, x: x, y: y), cost: image.bytesPerRow * image.height)
     }
 
     /// Decode PNG bytes now (not lazily at draw time), so the cached
@@ -147,8 +147,8 @@ nonisolated final class DecodedTileCache: @unchecked Sendable {
         return CGImageSourceCreateImageAtIndex(src, 0, options)
     }
 
-    private static func key(z: Int, x: Int, y: Int) -> NSString {
-        "\(z)/\(x)/\(y)" as NSString
+    private static func key(namespace: String, z: Int, x: Int, y: Int) -> NSString {
+        "\(namespace)/\(z)/\(x)/\(y)" as NSString
     }
 }
 
@@ -747,6 +747,11 @@ final class RouteTileCache {
     ///     bitmaps (same failure shape as the reorder bug in Pitfall #2).
     let style: MapStyle
 
+    /// Immutable per-cache tile source. Standard is the default; a licensed
+    /// prepared source is explicitly selected when constructing a fresh cache.
+    /// Never mix provider bitmaps in the index-keyed in-memory image cache.
+    let preparedSource: OSMTileFetcher.PreparedSource
+
     /// OSM zoom level for THIS layer's composites. Defaults to the base
     /// z=15; the coarse overview layer uses a lower z (wider area per
     /// tile) and the fine layer a higher z (sharper close-in). Instance
@@ -786,6 +791,7 @@ final class RouteTileCache {
 
     init(
         style: MapStyle,
+        preparedSource: OSMTileFetcher.PreparedSource = .standard,
         zoom: Int = RouteTileCache.zoom,
         gridSide: Int = RouteTileCache.gridSide,
         bakeAheadMeters: CLLocationDistance = RouteTileCache.initialBakeAheadMeters,
@@ -794,6 +800,7 @@ final class RouteTileCache {
     ) {
         precondition(gridSide % 2 == 1, "gridSide must be ODD (Pitfall 11); got \(gridSide)")
         self.style = style
+        self.preparedSource = preparedSource
         self.zoom = zoom
         self.gridSide = gridSide
         self.bakeAheadMeters = bakeAheadMeters
@@ -1001,7 +1008,7 @@ final class RouteTileCache {
         let total = indices.count
         var completed = 0
         // Sendable snapshots for the off-main children (no `self` in them).
-        let z = zoom, g = gridSide, style = self.style
+        let z = zoom, g = gridSide, style = self.style, source = preparedSource
 
         await withTaskGroup(of: (Int, RouteTile?).self) { group in
             var nextSlot = 0
@@ -1011,7 +1018,7 @@ final class RouteTileCache {
                 nextSlot += 1
                 let center = allAnchors[i].coord
                 group.addTask {
-                    let tile = await RouteTileCache.composite(center: center, zoom: z, gridSide: g, style: style)?.tile
+                    let tile = await RouteTileCache.composite(center: center, zoom: z, gridSide: g, style: style, preparedSource: source)?.tile
                     return (i, tile)
                 }
             }
@@ -1039,7 +1046,7 @@ final class RouteTileCache {
                     // cheap insurance.
                     await Task.yield()
                     group.addTask {
-                        let tile = await RouteTileCache.composite(center: center, zoom: z, gridSide: g, style: style)?.tile
+                        let tile = await RouteTileCache.composite(center: center, zoom: z, gridSide: g, style: style, preparedSource: source)?.tile
                         return (i, tile)
                     }
                 }
@@ -1269,7 +1276,7 @@ final class RouteTileCache {
         // as decoded instead of encoded here and decoded again per frame.
         // Urgent: this tile is what the dash shows now; it goes ahead of
         // any corridor look-ahead queued for the network and the stitch.
-        let baked = await Self.composite(center: coord, zoom: zoom, gridSide: gridSide, style: style,
+        let baked = await Self.composite(center: coord, zoom: zoom, gridSide: gridSide, style: style, preparedSource: preparedSource,
                                          png: false, urgent: true)
         if let baked = baked {
             positionFallbackTile = baked.tile
@@ -1393,6 +1400,7 @@ final class RouteTileCache {
         zoom z: Int,
         gridSide: Int,
         style: MapStyle,
+        preparedSource: OSMTileFetcher.PreparedSource = .standard,
         png: Bool = true,
         urgent: Bool = false
     ) async -> (tile: RouteTile, image: CompositeImage)? {
@@ -1419,7 +1427,29 @@ final class RouteTileCache {
                     let absX = tlx + tx
                     let absY = tly + ty
                     group.addTask {
-                        // Disk cache first — synchronous-ish via actor.
+                        // Licensed sources are strictly retained-only: never
+                        // consult OSM disk cache or make an OSM HTTP request.
+                        if preparedSource != .standard {
+                            let retained = await OSMTileFetcher.shared.retainedTile(
+                                source: preparedSource, z: z, x: absX, y: absY)
+                            return (tx, ty, retained)
+                        }
+                        // Prepared maps are opt-in. The default path below is
+                        // unchanged; retained tiles are read only when enabled.
+                        // XYZ x wraps at the antimeridian; invalid y is skipped.
+                        if UserDefaults.standard.bool(forKey: "preparedOfflineMapsEnabled"),
+                           (0...22).contains(z) {
+                            let n = 1 << z
+                            if absY >= 0 && absY < n {
+                                let wrappedX = ((absX % n) + n) % n
+                                let key = PreparedTileKey(namespace: style.tileCacheNamespace,
+                                                          z: z, x: wrappedX, y: absY)
+                                if let retained = await PreparedOfflineTileStore.shared.read(key) {
+                                    return (tx, ty, retained)
+                                }
+                            }
+                        }
+                        // Preserve original opportunistic cache and network fallback.
                         if let cached = await TileDiskCache.shared.read(style: style, z: z, x: absX, y: absY) {
                             return (tx, ty, cached)
                         }
@@ -1544,11 +1574,11 @@ final class RouteTileCache {
             let absX = tlx + entry.tx
             let absY = tly + entry.ty
             let cgImg: CGImage
-            if let hit = DecodedTileCache.shared.image(z: z, x: absX, y: absY) {
+            if let hit = DecodedTileCache.shared.image(namespace: style.tileCacheNamespace, z: z, x: absX, y: absY) {
                 cgImg = hit
             } else {
                 guard let decoded = DecodedTileCache.decode(data) else { continue }
-                DecodedTileCache.shared.insert(decoded, z: z, x: absX, y: absY)
+                DecodedTileCache.shared.insert(decoded, namespace: style.tileCacheNamespace, z: z, x: absX, y: absY)
                 cgImg = decoded
             }
             let x = paintOffsetX + Double(entry.tx * WebMercator.tilePixels)

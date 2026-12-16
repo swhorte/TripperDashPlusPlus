@@ -38,6 +38,8 @@ struct ParsedGPX {
     var kind: RouteKind
     /// Full, un-reduced ordered points exactly as they appeared.
     var rawPoints: [RoutePoint]
+    /// Track-segment offsets in rawPoints, or nil for route/waypoint geometry.
+    var trackSegmentStarts: [Int]?
 }
 
 enum GPXImportError: LocalizedError {
@@ -87,7 +89,18 @@ enum GPXImporter {
         guard !parsed.rawPoints.isEmpty else { throw GPXImportError.noUsablePoints }
 
         // Distance is always measured on the FULL trace, before reduction.
-        let fullDistance = GPXGeometry.pathLength(parsed.rawPoints.map(\.coordinate))
+        // Sum actual recorded segments only. Never add the straight-line
+        // distance across a GPX recording gap.
+        let fullDistance: Double
+        if let starts = parsed.trackSegmentStarts, !starts.isEmpty {
+            let boundaries = starts + [parsed.rawPoints.count]
+            fullDistance = starts.indices.reduce(0.0) { sum, index in
+                let slice = parsed.rawPoints[boundaries[index]..<boundaries[index + 1]]
+                return sum + GPXGeometry.pathLength(slice.map(\.coordinate))
+            }
+        } else {
+            fullDistance = GPXGeometry.pathLength(parsed.rawPoints.map(\.coordinate))
+        }
 
         // Both kinds keep their FULL point set now: sparse `<wpt>` stops
         // are all real destinations, and a dense `<trk>` trace is preserved
@@ -103,6 +116,7 @@ enum GPXImporter {
                           kind: parsed.kind,
                           points: points,
                           totalDistanceMeters: fullDistance,
+                          trackSegmentStarts: parsed.trackSegmentStarts,
                           sourceFilename: filename)
     }
 
@@ -144,7 +158,9 @@ enum GPXImporter {
             .replacingOccurrences(of: "_", with: " ")
         let name = delegate.bestName(fallback: fallback)
 
-        return ParsedGPX(name: name, kind: kind, rawPoints: pts)
+        return ParsedGPX(name: name, kind: kind, rawPoints: pts,
+                         trackSegmentStarts: !delegate.routePoints.isEmpty || delegate.trackPoints.isEmpty
+                             ? nil : (delegate.trackSegmentStarts.isEmpty ? nil : delegate.trackSegmentStarts))
     }
 }
 
@@ -157,6 +173,9 @@ private final class GPXParserDelegate: NSObject, XMLParserDelegate {
     var waypoints: [RoutePoint] = []
     var routePoints: [RoutePoint] = []
     var trackPoints: [RoutePoint] = []
+    /// Offsets into trackPoints. Empty <trkseg> entries are not included.
+    var trackSegmentStarts: [Int] = []
+    private var currentSegmentStart: Int?
 
     // Name candidates, by source (most-specific first when chosen).
     private var metadataName: String?
@@ -193,6 +212,8 @@ private final class GPXParserDelegate: NSObject, XMLParserDelegate {
             section = .route
         case "trk":
             section = .track
+        case "trkseg":
+            if section == .track { currentSegmentStart = trackPoints.count }
         case "wpt", "rtept", "trkpt":
             currentLat = attributeDict.firstValue("lat").flatMap(Double.init)
             currentLon = attributeDict.firstValue("lon").flatMap(Double.init)
@@ -253,6 +274,11 @@ private final class GPXParserDelegate: NSObject, XMLParserDelegate {
             currentLat = nil; currentLon = nil; currentPointName = nil
             pointContext = nil
 
+        case "trkseg":
+            if let start = currentSegmentStart, trackPoints.count > start {
+                trackSegmentStarts.append(start)
+            }
+            currentSegmentStart = nil
         case "metadata", "rte", "trk":
             section = .none
 

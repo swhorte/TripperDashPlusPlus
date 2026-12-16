@@ -24,14 +24,14 @@ on:
       - "docs/**"
       - "**/*.md"
 
-concurrency:
-  group: ios-build-${{ github.ref }}
-  cancel-in-progress: true
+# Avoid GitHub concurrency-group pending-run replacement. Each push retains
+# its own CI result; GitHub's normal runner queue handles capacity.
 
 jobs:
   build:
     name: xcodebuild test (iOS Simulator)
-    runs-on: macos-15
+    # Use Intel pool to bypass macOS ARM64 runner acquisition failures.
+    runs-on: macos-15-intel
     timeout-minutes: 30
 
     env:
