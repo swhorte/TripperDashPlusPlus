@@ -423,4 +423,22 @@ struct OfflineTravelAreaPlannerTests {
                 center: point(0, 0), meters: -1)
         }
     }
+    @Test func licensedDownloaderRejectsMixedProviderPlanBeforeNetwork() async {
+        let valid = PreparedTileKey(namespace: ThunderforestOfflineDownloader.namespace,
+                                    z: 13, x: 2000, y: 3000)
+        let foreign = PreparedTileKey(namespace: "osm", z: 13, x: 2000, y: 3000)
+        do {
+            try await ThunderforestOfflineDownloader.shared.download(
+                required: [valid, foreign],
+                apiKey: String(repeating: "a", count: 32),
+                paidOfflinePlanConfirmed: true,
+                progress: { _, _ in })
+            Issue.record("Mixed-provider download plan was accepted")
+        } catch PreparedTileStoreError.invalidKey {
+            // Expected: fail before making any provider request.
+        } catch {
+            Issue.record("Unexpected validation error: \\(error)")
+        }
+    }
+
 }
